@@ -1,8 +1,10 @@
 package com.beatly.app.core.player
 
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import com.beatly.app.core.data.preferences.UserPreferences
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.util.networkResult
@@ -29,7 +31,8 @@ class RadioController(
 
     private var job: Job? = null
     private var emptyFor: String? = null
-    private var advanceWhenReady = false
+    private var waitingAt: Any? = null
+    private var queueGeneration = 0L
     private var emptyRetries = 0
 
     /** True while autoplay is on: "next" may then wait for the radio instead of being unavailable. */
@@ -39,7 +42,7 @@ class RadioController(
 
     /** "Next" at the end of the queue: fetch similar songs right now and jump to the first one. */
     fun skipToNext() {
-        advanceWhenReady = true
+        waitingAt = currentWindow() ?: return
         emptyFor = null
         emptyRetries = 0
         extendIfNeeded(force = true)
@@ -49,23 +52,30 @@ class RadioController(
     private val addedByRadio = HashSet<String>()
     private var anchor: Track? = null
 
-    /** Set while the service skips a broken song, so it does not count as the user disliking it. */
-
     init {
         scope.launch {
             preferences.autoplayEnabled.collect { enabled ->
                 autoplayOn = enabled
-                if (enabled) extendIfNeeded()
+                if (enabled) {
+                    extendIfNeeded()
+                } else {
+                    waitingAt = null
+                    job?.cancel()
+                    job = null
+                }
             }
         }
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
-            // The listener started something else.
+            queueGeneration++
             addedByRadio.clear()
             anchor = null
+            emptyFor = null
+            emptyRetries = 0
         }
+        if (waitingAt != currentWindow()) waitingAt = null
         extendIfNeeded()
     }
 
@@ -73,9 +83,23 @@ class RadioController(
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) extendIfNeeded()
     }
 
-    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = extendIfNeeded()
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) waitingAt = null
+        extendIfNeeded()
+    }
 
-    override fun onRepeatModeChanged(repeatMode: Int) = extendIfNeeded()
+    override fun onRepeatModeChanged(repeatMode: Int) {
+        if (repeatMode != Player.REPEAT_MODE_OFF) waitingAt = null
+        extendIfNeeded()
+    }
+
+    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = extendIfNeeded()
+
+    private fun currentWindow(): Any? {
+        val timeline = player.currentTimeline
+        val index = player.currentMediaItemIndex
+        return if (index in 0 until timeline.windowCount) timeline.getWindow(index, Timeline.Window()).uid else null
+    }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState != Player.STATE_ENDED) return
@@ -114,17 +138,22 @@ class RadioController(
         job = scope.launch {
             if (!preferences.autoplayEnabled.first()) return@launch
             val current = player.currentMediaItem ?: return@launch
+            val requestedGeneration = queueGeneration
             val key = current.mediaId + "#" + player.mediaItemCount
             if (key == emptyFor) return@launch
 
-            val index = player.currentMediaItemIndex
-            val seeds = (maxOf(0, index - 2)..index).mapNotNull { trackOf(player.getMediaItemAt(it)) }
+            val timeline = player.currentTimeline
+            val shuffle = player.shuffleModeEnabled
+            val history = generateSequence(player.currentMediaItemIndex) { index ->
+                timeline.getPreviousWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
+                    .takeUnless { it == C.INDEX_UNSET }
+            }.map { timeline.getWindow(it, Timeline.Window()).mediaItem }
+            val seeds = history.take(3).mapNotNull(::trackOf).toList().asReversed()
             if (seeds.isEmpty()) return@launch
             val queued = (0 until player.mediaItemCount).mapNotNull { trackOf(player.getMediaItemAt(it)) }
             val heard = preferences.recentTracks.first().map { it.toTrack() }
 
-            (index downTo 0).asSequence().map { player.getMediaItemAt(it) }
-                .firstOrNull { it.mediaId !in addedByRadio }
+            history.firstOrNull { it.mediaId !in addedByRadio }
                 ?.let(::trackOf)?.let { anchor = it }
             val chosen = anchor
 
@@ -137,18 +166,20 @@ class RadioController(
                 }
             }.orEmpty()
 
-            // The listener may have started something else while we were looking.
-            val stillQueued = (0 until player.mediaItemCount).any {
-                player.getMediaItemAt(it).mediaId == current.mediaId
-            }
-            if (!stillQueued) {
+            if (requestedGeneration != queueGeneration) {
                 job = null
                 extendIfNeeded()
                 return@launch
             }
-            if (!needsMore() && !advanceWhenReady) return@launch
-            val known = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            val fresh = next.filter { it.id !in known }
+            if (!player.canContinueWithRadio(autoplayOn)) return@launch
+            val currentBeforeAppend = currentWindow()
+            val waiting = waitingAt != null && waitingAt == currentBeforeAppend
+            if (!needsMore() && !waiting) return@launch
+            val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+            val known = items.mapTo(mutableSetOf()) { it.mediaId }
+            val recordings = (items.mapNotNull(::trackOf) + heard).mapTo(mutableSetOf(), Track::queueRecordingKey)
+            val fresh = next.filter { it.id !in known && it.queueRecordingKey() !in recordings }.distinctForQueue()
+
             if (fresh.isEmpty()) {
                 emptyFor = key
                 Log.d(TAG, "Sin recomendaciones por ahora")
@@ -157,25 +188,20 @@ class RadioController(
                     delay(RETRY_DELAY_MS)
                     emptyFor = null
                     job = null
-                    extendIfNeeded(force = advanceWhenReady)
+                    extendIfNeeded(force = waitingAt != null && waitingAt == currentWindow())
                 } else {
-                    advanceWhenReady = false
+                    waitingAt = null
                 }
                 return@launch
             }
             emptyRetries = 0
             registry.register(fresh)
             addedByRadio.addAll(fresh.map { it.id })
-            val ended = player.playbackState == Player.STATE_ENDED
-            val firstNew = player.mediaItemCount
+            val ended = player.playbackState == Player.STATE_ENDED && player.playWhenReady
+            waitingAt = null
             player.addMediaItems(fresh.map { it.toMediaItem() })
-            if (advanceWhenReady) {
-                advanceWhenReady = false
-                player.seekTo(firstNew, 0L)
-                player.prepare()
-                player.play()
-            } else if (ended && player.playWhenReady) {
-                player.seekTo(firstNew, 0L)
+            if ((waiting || ended) && currentWindow() == currentBeforeAppend && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
                 player.prepare()
                 player.play()
             }
@@ -184,7 +210,7 @@ class RadioController(
     }
 
     private fun needsMore(): Boolean {
-        if (player.mediaItemCount == 0 || player.repeatMode != Player.REPEAT_MODE_OFF) return false
+        if (!player.canContinueWithRadio(autoplayOn)) return false
         // Do not spend data on a restored queue that is still paused.
         if (!player.playWhenReady) return false
         val timeline = player.currentTimeline
@@ -192,7 +218,7 @@ class RadioController(
         var upcoming = 0
         while (upcoming <= LOW_WATER) {
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
-            if (index == androidx.media3.common.C.INDEX_UNSET) break
+            if (index == C.INDEX_UNSET) break
             upcoming++
         }
         return upcoming <= LOW_WATER

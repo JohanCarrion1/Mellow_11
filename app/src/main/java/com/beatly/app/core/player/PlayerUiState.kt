@@ -40,6 +40,7 @@ data class PlayerUiState(
     val currentIndex: Int = 0,
     val errorMessage: String? = null,
     val autoplayEnabled: Boolean = true,
+    val nextQueueIndex: Int? = null,
     val source: PlaySource? = null,
 ) {
     val hasCurrent: Boolean get() = title != null

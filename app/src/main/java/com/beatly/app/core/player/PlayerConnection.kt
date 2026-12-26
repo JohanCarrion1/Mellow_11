@@ -2,6 +2,7 @@ package com.beatly.app.core.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -55,6 +56,7 @@ class PlayerConnection(
             userPreferences.autoplayEnabled.collect { enabled ->
                 autoplay = enabled
                 _state.update { it.copy(autoplayEnabled = enabled) }
+                controller?.let(::syncState)
             }
         }
         scope.launch {
@@ -69,6 +71,7 @@ class PlayerConnection(
                     Player.EVENT_TIMELINE_CHANGED,
                     Player.EVENT_POSITION_DISCONTINUITY,
                     Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                 )
             ) {
                 persistQueue(player)
@@ -105,8 +108,7 @@ class PlayerConnection(
                     mediaController.addListener(listener)
                     syncState(mediaController)
                     startPositionUpdates()
-                    restorePersistedModes(mediaController)
-                    restorePersistedQueue(mediaController)
+                    restorePersistedSession(mediaController)
 
                     val pending = pendingAction
                     pendingAction = null
@@ -238,8 +240,11 @@ class PlayerConnection(
         origin: PlaySource? = null,
     ) {
         _state.update { it.copy(errorMessage = null, source = origin) }
-        registerTracks(tracks)
-        mediaController.setMediaItems(tracks.map { it.toMediaItem() }, startIndex.coerceIn(0, tracks.lastIndex), 0L)
+        val selected = tracks[startIndex.coerceIn(tracks.indices)]
+        val queue = tracks.distinctForQueue(selected)
+        val index = queue.indexOfFirst { it.id == selected.id }
+        registerTracks(queue)
+        mediaController.setMediaItems(queue.map { it.toMediaItem() }, index, 0L)
         mediaController.prepare()
         mediaController.play()
     }
@@ -350,13 +355,14 @@ class PlayerConnection(
         }
     }
 
-    private fun restorePersistedModes(mediaController: MediaController) {
+    private fun restorePersistedSession(mediaController: MediaController) {
         scope.launch {
             val shuffle = userPreferences.shuffleEnabled.first()
             val repeat = userPreferences.repeatMode.first()
             mediaController.shuffleModeEnabled = shuffle
             mediaController.repeatMode = repeat
             mediaController.setPlaybackSpeed(userPreferences.playbackSpeed.first().coerceIn(0.5f, 2f))
+            restorePersistedQueue(mediaController)
         }
     }
 
@@ -383,13 +389,11 @@ class PlayerConnection(
                 playbackSpeed = player.playbackParameters.speed,
                 shuffleEnabled = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode.toRepeatMode(),
-                // "Next" always works: shuffle's order, the end of the queue (autoplay fetches more) and repeat-all included.
-                hasNext = player.hasNextMediaItem() || player.currentMediaItemIndex < player.mediaItemCount - 1 ||
-                    (player.mediaItemCount > 0 && player.repeatMode == Player.REPEAT_MODE_ALL) ||
-                    (player.mediaItemCount > 0 && autoplay && player.repeatMode == Player.REPEAT_MODE_OFF),
-                hasPrevious = player.hasPreviousMediaItem() || player.currentMediaItemIndex > 0,
+                hasNext = player.hasNextMediaItem() || player.canContinueWithRadio(autoplay),
+                hasPrevious = player.hasPreviousMediaItem(),
                 queue = buildQueue(player),
                 currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+                nextQueueIndex = player.nextMediaItemIndex.takeIf { it in 0 until player.mediaItemCount },
             )
         }
     }
@@ -420,6 +424,7 @@ class PlayerConnection(
         }
 
         val items = ArrayList<PersistedTrack>(count)
+        val persistedIndices = IntArray(count) { C.INDEX_UNSET }
         var selectedIndex = 0
         for (index in 0 until count) {
             val item = player.getMediaItemAt(index)
@@ -430,6 +435,7 @@ class PlayerConnection(
                 ?: known?.let { it.localUri?.takeIf(String::isNotBlank) ?: PlaybackRequest.encode(it) }
                 ?: continue
             if (index == player.currentMediaItemIndex) selectedIndex = items.size
+            persistedIndices[index] = items.size
             items += PersistedTrack(
                 id = item.mediaId,
                 title = metadata.title?.toString().orEmpty(),
@@ -445,35 +451,51 @@ class PlayerConnection(
             items = items,
             index = selectedIndex,
             positionMs = player.currentPosition.coerceAtLeast(0L),
+            shuffleOrder = if (player.shuffleModeEnabled) {
+                player.currentTimeline.shuffledMediaIndices()
+                    .mapNotNull { persistedIndices.getOrNull(it)?.takeIf { index -> index != C.INDEX_UNSET } }
+                    .takeIf { it.size == items.size }
+            } else null,
         )
         if (snapshot == savedQueue) return
         savedQueue = snapshot
         scope.launch { userPreferences.setLastQueue(json.encodeToString(snapshot)) }
     }
 
-    private fun restorePersistedQueue(mediaController: MediaController) {
+    private suspend fun restorePersistedQueue(mediaController: MediaController) {
         if (mediaController.mediaItemCount > 0) return
-        scope.launch {
-            val raw = userPreferences.lastQueue.first()
-            if (raw.isNullOrBlank()) return@launch
-            val persisted = runCatching {
-                json.decodeFromString(PersistedQueue.serializer(), raw)
-            }.getOrNull() ?: return@launch
-            if (persisted.items.isEmpty() || mediaController.mediaItemCount > 0) return@launch
+        val raw = userPreferences.lastQueue.first()
+        if (raw.isNullOrBlank()) return
+        val persisted = runCatching { json.decodeFromString(PersistedQueue.serializer(), raw) }.getOrNull() ?: return
+        if (persisted.items.isEmpty() || mediaController.mediaItemCount > 0) return
 
-            val restored = persisted.items.map { row ->
-                row.track ?: PlaybackRequest.decode(row.uri) ?: PlaybackRequest.restoreLegacy(
-                    row.id, row.title, row.artist, row.uri, row.artwork,
-                )
-            }
-            registerTracks(restored)
-            val items = restored.map { it.toMediaItem() }
-            val startIndex = persisted.index.coerceIn(0, items.size - 1)
-            savedQueue = persisted
-            mediaController.setMediaItems(items, startIndex, persisted.positionMs.coerceAtLeast(0L))
-            mediaController.pause()
-            mediaController.prepare()
+        val restored = persisted.items.map { row ->
+            row.track ?: PlaybackRequest.decode(row.uri) ?: PlaybackRequest.restoreLegacy(
+                row.id, row.title, row.artist, row.uri, row.artwork,
+            )
         }
+        val selected = restored[persisted.index.coerceIn(restored.indices)]
+        val queue = restored.distinctForQueue(selected)
+        val indexes = queue.mapIndexed { index, track -> track.id to index }.toMap()
+        val startIndex = indexes.getValue(selected.id)
+        val items = queue.map { it.toMediaItem() }.toMutableList()
+        if (mediaController.shuffleModeEnabled) {
+            val restoredOrder = persisted.shuffleOrder
+                ?.mapNotNull { restored.getOrNull(it)?.id?.let(indexes::get) }
+                ?.distinct()
+                ?.takeIf { it.size == items.size }
+            if (restoredOrder != null) {
+                val first = items.first()
+                val metadata = first.mediaMetadata.buildUpon().setExtras(
+                    Bundle().apply { putIntArray(SHUFFLE_ORDER_EXTRA, restoredOrder.toIntArray()) },
+                ).build()
+                items[0] = first.buildUpon().setMediaMetadata(metadata).build()
+            }
+        }
+        savedQueue = persisted
+        mediaController.setMediaItems(items, startIndex, persisted.positionMs.coerceAtLeast(0L))
+        mediaController.pause()
+        mediaController.prepare()
     }
 
     private fun syncPosition(player: Player) {
@@ -524,4 +546,5 @@ internal data class PersistedQueue(
     val items: List<PersistedTrack>,
     val index: Int,
     val positionMs: Long = 0L,
+    val shuffleOrder: List<Int>? = null,
 )

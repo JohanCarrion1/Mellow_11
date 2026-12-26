@@ -54,7 +54,7 @@ fun PlayerInfoSection(
             }
         }
 
-        val next = state.queue.getOrNull(state.currentIndex + 1)
+        val next = state.nextQueueIndex?.let(state.queue::getOrNull)
         if (next != null) {
             InfoCard("A continuación", action = "Abrir cola", onAction = onOpenQueue) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

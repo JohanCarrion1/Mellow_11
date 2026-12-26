@@ -228,7 +228,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
-        mediaSession = MediaSession.Builder(this, RadioAwarePlayer(player) { radio })
+        mediaSession = MediaSession.Builder(this, RadioAwarePlayer(player, player::setShuffleOrder) { radio })
             .setSessionActivity(sessionActivityPendingIntent())
             .setCallback(sessionCallback)
             .setMediaButtonPreferences(NotificationButtons.build(liked = false, shuffleEnabled = false))
