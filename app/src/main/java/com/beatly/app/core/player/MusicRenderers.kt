@@ -6,62 +6,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import java.nio.ByteBuffer
-
-@UnstableApi
-internal class MusicSilenceProcessor : AudioProcessor {
-    private var enabled = false
-    private var current: SilenceSkippingAudioProcessor? = null
-    private var pending: SilenceSkippingAudioProcessor? = null
-    val skippedFrames: Long get() = current?.skippedFrames ?: 0L
-
-    fun setEnabled(value: Boolean) {
-        enabled = value
-        current?.setEnabled(value)
-        pending?.setEnabled(value)
-    }
-
-    override fun configure(input: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        // Media3 1.9.3 sizes its minimum silence byte array with a frame count.
-        // Only the minimum needs conversion. The retention cap already uses frames.
-        val minimum = 180_000L * input.bytesPerFrame
-        val processor = SilenceSkippingAudioProcessor(minimum, 0f, 200_000L, 10, 328)
-        processor.setEnabled(enabled)
-        val result = processor.configure(input)
-        pending = processor
-        return result
-    }
-
-    override fun isActive() = enabled
-    override fun queueInput(input: ByteBuffer) = checkNotNull(current).queueInput(input)
-    override fun queueEndOfStream() { current?.queueEndOfStream() }
-    override fun getOutput(): ByteBuffer = current?.output ?: AudioProcessor.EMPTY_BUFFER
-    override fun isEnded() = current?.isEnded ?: true
-
-    override fun flush(metadata: AudioProcessor.StreamMetadata) {
-        // Keep draining the previous format until the sink commits the new one.
-        current = pending ?: current
-        pending = null
-        current?.flush(metadata)
-    }
-
-    override fun flush() = flush(AudioProcessor.StreamMetadata.DEFAULT)
-
-    override fun reset() {
-        current?.reset()
-        pending?.reset()
-        current = null
-        pending = null
-        enabled = false
-    }
-}
 
 @UnstableApi
 internal class MusicProcessorChain(
     private val silence: MusicSilenceProcessor = MusicSilenceProcessor(),
 ) : DefaultAudioSink.DefaultAudioProcessorChain(silence) {
-    // Leave the built-in second skipper disabled and keep Sonic's speed mapping.
+    // Keep the built-in whole-song skipper disabled and retain Sonic's speed mapping.
     override fun applySkipSilenceEnabled(enabled: Boolean): Boolean {
         silence.setEnabled(enabled)
         return enabled
@@ -70,15 +22,57 @@ internal class MusicProcessorChain(
     override fun getSkippedOutputFrameCount() = silence.skippedFrames
 }
 
+/** A processor drain alone can mean a speed/format change, not the end of a song. */
+@UnstableApi
+internal class EdgeAudioSink(sink: AudioSink, private val silence: MusicSilenceProcessor) :
+    ForwardingAudioSink(sink) {
+    private var offsetUs = 0L
+    private var firstBuffer = true
+
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        if (outputStreamOffsetUs != offsetUs) {
+            if (!firstBuffer) silence.endOfTrack = true
+            firstBuffer = true
+            offsetUs = outputStreamOffsetUs
+        }
+        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
+    }
+
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (firstBuffer && buffer.hasRemaining()) {
+            silence.startStream(presentationTimeUs - offsetUs)
+            firstBuffer = false
+        }
+        val consumed = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (consumed && !silence.isActive) silence.cancelStream()
+        return consumed
+    }
+
+    override fun playToEndOfStream() {
+        silence.endOfTrack = true
+        super.playToEndOfStream()
+    }
+
+    override fun flush() {
+        super.flush()
+        firstBuffer = true
+        silence.cancelStream()
+    }
+}
+
 @UnstableApi
 internal class MusicRenderers(context: Context) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
-    ): AudioSink = DefaultAudioSink.Builder(context)
-        .setEnableFloatOutput(false)
-        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-        .setAudioProcessorChain(MusicProcessorChain())
-        .build()
+    ): AudioSink {
+        val silence = MusicSilenceProcessor()
+        val sink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(false)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioProcessorChain(MusicProcessorChain(silence))
+            .build()
+        return EdgeAudioSink(sink, silence)
+    }
 }

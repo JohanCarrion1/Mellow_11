@@ -1,7 +1,7 @@
 # Versiones y actualizaciones de Mellow
 
-La versión actual es **1.1.47** (código Android **48**). Mantiene el paquete
-`com.beatly.app` y la firma de compatibilidad de **1.1.46**.
+La versión actual es **1.1.48** (código Android **49**). Mantiene el paquete
+`com.beatly.app` y la firma de compatibilidad de **1.1.47**.
 `version.properties` es la fuente de versión para Gradle y Actions.
 
 Para preparar cada versión siguiente:
@@ -12,6 +12,11 @@ python3 scripts/version.py --bump
 
 El comando incrementa el último número y el código Android juntos. Volver a
 compilar el mismo código no cambia de versión.
+
+## 1.1.48
+
+- «Saltar silencios» actúa solo en los extremos de cada pista. Conserva las pausas internas aunque duren varios segundos.
+- El reproductor distingue el final de pista de una pausa al cambiar la velocidad. Los inicios personalizados siguen disponibles.
 
 ## 1.1.47
 
