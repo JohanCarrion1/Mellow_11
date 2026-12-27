@@ -11,7 +11,6 @@ import com.beatly.app.core.domain.session.SessionManager
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -22,6 +21,10 @@ class ProfileViewModel(
     private val sync: LibrarySync,
     userPreferences: UserPreferences,
 ) : ViewModel() {
+
+    val options = userPreferences.personalOptions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
 
     /** Línea de estado de la copia en la nube que se ve bajo tu nombre en el menú. */
     val syncText: StateFlow<String> = combine(auth.hasSession, sync.status) { has, status ->
@@ -34,8 +37,8 @@ class ProfileViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
-    val listeningStats = userPreferences.listeningHistory.map { listeningSummary(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListeningStats())
+    val history = userPreferences.listeningHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val canSync: StateFlow<Boolean> = auth.hasSession
 

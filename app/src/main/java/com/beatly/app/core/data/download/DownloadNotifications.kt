@@ -50,7 +50,7 @@ internal class DownloadNotifications(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_beatly)
+            .setSmallIcon(R.drawable.ic_stat_mellow)
             .setContentTitle(track.title)
             .setContentText(message)
             .setContentIntent(openApp)

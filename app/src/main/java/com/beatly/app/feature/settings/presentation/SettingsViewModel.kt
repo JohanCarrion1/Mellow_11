@@ -1,5 +1,6 @@
 package com.beatly.app.feature.settings.presentation
 
+import com.beatly.app.core.data.preferences.PersonalOption
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatly.app.BuildConfig
@@ -22,6 +23,20 @@ class SettingsViewModel(
     private val downloadManager: DownloadManager,
     private val userPreferences: UserPreferences,
 ) : ViewModel() {
+
+    val options = userPreferences.personalOptions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setOption(option: PersonalOption, enabled: Boolean) {
+        viewModelScope.launch { userPreferences.setOption(option, enabled) }
+    }
+
+    fun clearHistory(search: Boolean) {
+        viewModelScope.launch {
+            if (search) userPreferences.clearSearchHistory() else userPreferences.clearListeningHistory()
+        }
+    }
+
 
     val email: StateFlow<String?> = sessionManager.email
 

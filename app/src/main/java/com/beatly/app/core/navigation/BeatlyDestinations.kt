@@ -3,6 +3,8 @@ package com.beatly.app.core.navigation
 object BeatlyDestinations {
     const val AUTH = "auth"
     const val HOME = "home"
+    const val PROFILE = "profile"
+    const val ACTIVITY = "listening-activity"
     const val SEARCH = "search"
     const val LIBRARY = "library"
     const val ARG_LIBRARY_COLLECTION = "collection"

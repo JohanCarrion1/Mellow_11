@@ -2,6 +2,7 @@ package com.beatly.app.feature.library.presentation
 
 import android.content.Context
 import android.net.Uri
+import com.beatly.app.core.data.preferences.PersonalOption
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatly.app.core.data.download.DownloadManager
@@ -37,6 +38,14 @@ class LibraryViewModel(
     private val youtube: NewPipeSource,
     private val context: Context,
 ) : ViewModel() {
+
+    val options = userPreferences.personalOptions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setOption(option: PersonalOption, enabled: Boolean) {
+        viewModelScope.launch { userPreferences.setOption(option, enabled) }
+    }
+
 
     data class ImportState(val importing: Boolean = false, val playlistId: Long? = null, val error: String? = null)
 

@@ -80,7 +80,7 @@ class PlaybackService : MediaSessionService() {
 
         setMediaNotificationProvider(
             androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).build().apply {
-                setSmallIcon(com.beatly.app.R.drawable.ic_stat_beatly)
+                setSmallIcon(com.beatly.app.R.drawable.ic_stat_mellow)
             },
         )
         val loadErrors = object : DefaultLoadErrorHandlingPolicy() {

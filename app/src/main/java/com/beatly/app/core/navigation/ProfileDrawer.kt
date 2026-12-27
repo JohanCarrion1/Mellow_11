@@ -1,30 +1,24 @@
 package com.beatly.app.core.navigation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import com.beatly.app.feature.library.presentation.DOWNLOADS_KEY
+import com.beatly.app.feature.library.presentation.FAVORITES_KEY
+import com.beatly.app.feature.library.presentation.HISTORY_KEY
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,53 +51,77 @@ fun displayNameFromEmail(email: String?): String {
 }
 
 @Composable
-fun ProfileDrawer(
+internal fun ProfileMenu(
+    compact: Boolean,
     userName: String,
     photoUrl: String?,
     subtitle: String,
+    likes: Int,
+    plays: Long,
     onClose: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenStats: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onCreate: () -> Unit,
     onOpenNotifications: () -> Unit,
     onShare: () -> Unit,
     onSync: (() -> Unit)?,
-    modifier: Modifier = Modifier,
 ) {
-    ModalDrawerSheet(
-        modifier = modifier.widthIn(max = 410.dp).fillMaxWidth(0.88f),
-        drawerContainerColor = Background,
-        drawerContentColor = OnBackground,
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            Primary.copy(alpha = .16f), Background, Background,
+        ))).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tu perfil", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold)
-                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cerrar perfil") }
-            }
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Primary.copy(alpha = 0.20f), MaterialTheme.colorScheme.surface)))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                UserAvatar(name = userName, photoUrl = photoUrl, size = 52.dp)
-                Text(userName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
-                if (onSync != null) {
-                    DrawerOption(Icons.Filled.Sync, "Sincronizar biblioteca", onSync)
+                IconButton(onClick = onClose) {
+                    Icon(if (compact) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack, "Cerrar perfil")
+                }
+                Text("Tu perfil", Modifier.weight(1f), style = type.titleLarge, fontWeight = FontWeight.Bold)
+                IconButton(onClick = { onNavigate(BeatlyDestinations.SETTINGS) }) {
+                    Icon(Icons.Outlined.Settings, "Abrir configuración", tint = Primary)
                 }
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DrawerOption(Icons.Filled.History, "Escuchas recientes", onOpenHistory)
-                DrawerOption(Icons.Filled.BarChart, "Estadísticas de escucha", onOpenStats)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
+                onNavigate(if (compact) BeatlyDestinations.PROFILE else BeatlyDestinations.SETTINGS)
+            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                UserAvatar(name = userName, photoUrl = photoUrl, size = if (compact) 52.dp else 74.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(userName, style = type.headlineSmall, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (compact) "Ver perfil completo" else subtitle, style = type.bodySmall, color = OnSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Primary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable
+                fun Tile(icon: ImageVector, count: Number, label: String, route: String) {
+                    Surface(onClick = { onNavigate(route) }, modifier = Modifier.weight(1f),
+                        color = colors.secondaryContainer, shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(icon, null, tint = Primary)
+                            Text(count.toString(), style = type.headlineMedium, fontWeight = FontWeight.Black)
+                            Text(label, style = type.labelLarge)
+                        }
+                    }
+                }
+                Tile(Icons.Filled.BarChart, plays, "Reproducciones", BeatlyDestinations.ACTIVITY)
+                Tile(Icons.Filled.Favorite, likes, "Me gusta", BeatlyDestinations.library(FAVORITES_KEY))
+            }
+            ProfileGroup("Tu música") {
+                DrawerOption(Icons.Filled.BarChart, "Estadísticas de escucha") { onNavigate(BeatlyDestinations.ACTIVITY) }
+                DrawerOption(Icons.Filled.History, "Escuchas recientes") { onNavigate(BeatlyDestinations.library(HISTORY_KEY)) }
+                DrawerOption(Icons.Filled.Download, "Descargas") { onNavigate(BeatlyDestinations.library(DOWNLOADS_KEY)) }
+                DrawerOption(Icons.AutoMirrored.Filled.QueueMusic, "Cola de reproducción") { onNavigate(BeatlyDestinations.QUEUE) }
+                DrawerOption(Icons.Filled.Add, "Crear playlist", onCreate)
+                DrawerOption(Icons.Filled.LibraryMusic, "Biblioteca") { onNavigate(BeatlyDestinations.LIBRARY) }
+            }
+            ProfileGroup("Cuenta y servicios") {
+                if (onSync != null) DrawerOption(Icons.Filled.Sync, "Sincronizar biblioteca", onSync)
+                DrawerOption(Icons.Filled.PlayCircle, "YouTube Music") { onNavigate(BeatlyDestinations.YOUTUBE_LIBRARY) }
                 DrawerOption(Icons.Outlined.Notifications, "Notificaciones", onOpenNotifications)
-                DrawerOption(Icons.Outlined.Settings, "Configuración", onOpenSettings)
+                DrawerOption(Icons.Outlined.Settings, "Configuración", { onNavigate(BeatlyDestinations.SETTINGS) })
                 DrawerOption(Icons.Filled.Share, stringResource(R.string.app_share, stringResource(R.string.app_name)), onShare)
             }
         }
@@ -111,20 +129,20 @@ fun ProfileDrawer(
 }
 
 @Composable
+private fun ProfileGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Column(Modifier.clip(RoundedCornerShape(22.dp)), verticalArrangement = Arrangement.spacedBy(1.dp), content = content)
+    }
+}
+
+@Composable
 private fun DrawerOption(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, Modifier.size(18.dp), tint = Secondary)
-            }
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = OnBackground)
+    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Secondary)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = OnBackground)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = OnSurfaceVariant)
         }
     }

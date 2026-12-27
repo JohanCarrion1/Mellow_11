@@ -18,6 +18,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import com.beatly.app.core.data.preferences.PersonalOption
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +34,13 @@ import com.beatly.app.core.designsystem.OnSurfaceVariant
 import com.beatly.app.core.designsystem.Primary
 import com.beatly.app.core.domain.model.Track
 
+internal val LocalListOptions = compositionLocalOf { emptySet<PersonalOption>() }
+
 /**
  * Song row: artwork, title, "artist • length" and the options menu (also on long press).
  * [trailing] replaces the menu button.
  */
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackListItem(
@@ -45,6 +50,8 @@ fun TrackListItem(
     horizontalPadding: Dp = Dimens.SpaceMd,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val options = LocalListOptions.current
+    val coverSize = if (PersonalOption.COMPACT in options) 40.dp else 52.dp
     val openMenu = LocalTrackMenu.current
     val isActive = LocalNowPlayingId.current == track.id
 
@@ -59,13 +66,13 @@ fun TrackListItem(
             ArtworkImage(
                 url = track.artworkUrl,
                 contentDescription = track.title,
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(coverSize),
                 cornerRadius = 4.dp,
             )
             if (isActive) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(coverSize)
                         .clip(RoundedCornerShape(4.dp))
                         .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center,
@@ -88,7 +95,7 @@ fun TrackListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val length = track.durationSeconds?.let(::formatDuration)?.takeIf { it.isNotBlank() }
+            val length = track.durationSeconds?.takeUnless { PersonalOption.HIDE_DURATION in options }?.let(::formatDuration)?.takeIf { it.isNotBlank() }
             Text(
                 text = listOfNotNull(track.artist.ifBlank { "Artista desconocido" }, length)
                     .joinToString(" • "),

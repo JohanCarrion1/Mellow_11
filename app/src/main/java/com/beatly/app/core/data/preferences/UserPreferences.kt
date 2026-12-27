@@ -18,10 +18,33 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+enum class PersonalOption(val storage: String) {
+    PAUSE_LISTENS("pause_listens"),
+    PAUSE_SEARCH("pause_search"),
+    GRID("library_grid"),
+    ALPHABETICAL("library_title"),
+    COMPACT("compact_tracks"),
+    HIDE_DURATION("hide_duration"),
+}
+
+internal const val MAX_HISTORY = 100
+
 class UserPreferences(
     private val dataStore: DataStore<Preferences>,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+
+    val personalOptions = dataStore.data.map { prefs ->
+        PersonalOption.entries.filterTo(mutableSetOf()) { prefs[booleanPreferencesKey(it.storage)] == true }.toSet()
+    }.distinctUntilChanged()
+
+    suspend fun setOption(option: PersonalOption, enabled: Boolean) {
+        dataStore.edit { it[booleanPreferencesKey(option.storage)] = enabled }
+    }
+
+    suspend fun clearSearchHistory() {
+        dataStore.edit { it.remove(KEY_SEARCH_HISTORY) }
+    }
 
     val email: Flow<String?> = dataStore.data.map { it[KEY_EMAIL] }
 
@@ -188,6 +211,7 @@ class UserPreferences(
 
     suspend fun recordListen(track: RecentTrack, playedAt: Long) {
         dataStore.edit { prefs ->
+            if (prefs[booleanPreferencesKey(PersonalOption.PAUSE_LISTENS.storage)] == true) return@edit
             val current = prefs[KEY_LISTENING_HISTORY].toRecentTracks()
             val count = current.firstOrNull { it.id == track.id }?.playCount ?: 0
             val entry = track.copy(lastPlayedAt = playedAt, playCount = count.coerceAtMost(Int.MAX_VALUE - 1) + 1)
@@ -198,11 +222,15 @@ class UserPreferences(
     }
 
     suspend fun clearListeningHistory() {
-        dataStore.edit { it.remove(KEY_LISTENING_HISTORY) }
+        dataStore.edit {
+            it.remove(KEY_LISTENING_HISTORY)
+            it.remove(KEY_RECENT)
+        }
     }
 
     suspend fun addRecentTrack(track: RecentTrack) {
         dataStore.edit { prefs ->
+            if (prefs[booleanPreferencesKey(PersonalOption.PAUSE_LISTENS.storage)] == true) return@edit
             val current = prefs[KEY_RECENT].toRecentTracks()
             val updated = (listOf(track) + current.filterNot { it.id == track.id }).take(MAX_RECENT)
             prefs[KEY_RECENT] = json.encodeToString(updated)
@@ -212,6 +240,7 @@ class UserPreferences(
     suspend fun addSearchQuery(query: String) {
         val value = query.trim().takeIf { it.isNotBlank() } ?: return
         dataStore.edit { prefs ->
+            if (prefs[booleanPreferencesKey(PersonalOption.PAUSE_SEARCH.storage)] == true) return@edit
             val current = prefs[KEY_SEARCH_HISTORY].toSearchHistory()
             val updated = (listOf(value) + current.filterNot { it.equals(value, ignoreCase = true) })
                 .take(MAX_SEARCH_HISTORY)
@@ -279,7 +308,6 @@ class UserPreferences(
         val KEY_INVIDIOUS_INSTANCES = stringPreferencesKey("source_invidious_instances")
         val KEY_JAMENDO_CLIENT_ID = stringPreferencesKey("source_jamendo_client_id")
         const val MAX_RECENT = 12
-        const val MAX_HISTORY = 100
         const val MAX_SEARCH_HISTORY = 12
         const val PROVIDER_PASSWORD = "password"
         const val PROVIDER_GOOGLE = "google"

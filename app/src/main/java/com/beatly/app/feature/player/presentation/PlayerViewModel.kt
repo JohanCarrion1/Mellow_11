@@ -76,6 +76,9 @@ class PlayerViewModel(
         }
     }.orEmpty()
 
+    fun playActivity(track: Track, songs: List<Track>) =
+        playerConnection.playTrack(track, songs, PlaySource("activity", "Tu actividad"))
+
     fun playRelated(track: Track, songs: List<Track>) =
         playerConnection.playTrack(track, songs, PlaySource("similares", state.value.title ?: track.title))
 

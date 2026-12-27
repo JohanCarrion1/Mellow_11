@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
-import com.beatly.app.feature.profile.presentation.ListeningStatsDialog
+import com.beatly.app.feature.profile.presentation.ListeningActivityScreen
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
@@ -73,6 +73,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val fullScreenRoutes = setOf(
+        BeatlyDestinations.PROFILE,
+        BeatlyDestinations.ACTIVITY,
         BeatlyDestinations.PLAYER,
         BeatlyDestinations.QUEUE,
         BeatlyDestinations.SETTINGS,
@@ -95,7 +97,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val profilePhotoUrl by profileViewModel.photoUrl.collectAsStateWithLifecycle()
     val profileSyncText by profileViewModel.syncText.collectAsStateWithLifecycle()
     val canSync by profileViewModel.canSync.collectAsStateWithLifecycle()
-    val listeningStats by profileViewModel.listeningStats.collectAsStateWithLifecycle()
+    val history by profileViewModel.history.collectAsStateWithLifecycle()
     val userName = remember(profileDisplayName, profileEmail) {
         profileDisplayName?.takeIf { it.isNotBlank() } ?: displayNameFromEmail(profileEmail)
     }
@@ -103,7 +105,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showCreatePlaylist by remember { mutableStateOf(false) }
-    var showStats by rememberSaveable { mutableStateOf(false) }
+
 
     val context = LocalContext.current
     var notificationAsked by rememberSaveable { mutableStateOf(false) }
@@ -153,53 +155,63 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var playlistTrack by remember { mutableStateOf<Track?>(null) }
     val openTrackMenu: (Track) -> Unit = remember { { track -> menuTrack = track } }
 
+    @Composable
+    fun ProfileContent(compact: Boolean) {
+        fun navigate(route: String) {
+            if (compact) scope.launch { drawerState.close() }
+            navController.navigate(route) { launchSingleTop = true }
+        }
+        ProfileMenu(
+            compact = compact,
+            userName = userName,
+            photoUrl = profilePhotoUrl,
+            subtitle = profileSyncText,
+            likes = playerLikedIds.size,
+            plays = history.sumOf { it.playCount.toLong() },
+            onSync = if (canSync) profileViewModel::syncLibrary else null,
+            onClose = {
+                if (compact) scope.launch { drawerState.close() } else navController.popBackStack()
+            },
+            onNavigate = ::navigate,
+            onCreate = {
+                if (compact) scope.launch { drawerState.close() }
+                showCreatePlaylist = true
+            },
+            onOpenNotifications = {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            },
+            onShare = {
+                val appName = context.getString(R.string.app_name)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        context.getString(
+                            R.string.app_share_message,
+                            appName,
+                            "https://github.com/JohanCarrion1/Mellow_11/releases",
+                        ),
+                    )
+                }
+                context.startActivity(Intent.createChooser(share, context.getString(R.string.app_share, appName)))
+            },
+        )
+    }
+
+    val personalOptions by profileViewModel.options.collectAsStateWithLifecycle()
     CompositionLocalProvider(
+        com.beatly.app.core.designsystem.component.LocalListOptions provides personalOptions,
         LocalTrackMenu provides openTrackMenu,
         LocalNowPlayingId provides playerState.mediaId,
     ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = currentRoute !in fullScreenRoutes,
         drawerContent = {
-            ProfileDrawer(
-                userName = userName,
-                photoUrl = profilePhotoUrl,
-                subtitle = profileSyncText,
-                onSync = if (canSync) profileViewModel::syncLibrary else null,
-                onClose = { scope.launch { drawerState.close() } },
-                onOpenSettings = {
-                    scope.launch { drawerState.close() }
-                    navController.navigate(BeatlyDestinations.SETTINGS)
-                },
-                onOpenHistory = {
-                    scope.launch { drawerState.close() }
-                    navController.navigate(BeatlyDestinations.library(HISTORY_KEY))
-                },
-                onOpenStats = {
-                    scope.launch { drawerState.close() }
-                    showStats = true
-                },
-                onOpenNotifications = {
-                    scope.launch { drawerState.close() }
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                },
-                onShare = {
-                    scope.launch { drawerState.close() }
-                    val appName = context.getString(R.string.app_name)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            context.getString(
-                                R.string.app_share_message,
-                                appName,
-                                "https://github.com/JohanCarrion1/Mellow_11/releases",
-                            ),
-                        )
-                    }
-                    context.startActivity(Intent.createChooser(share, context.getString(R.string.app_share, appName)))
-                },
-            )
+            androidx.compose.material3.ModalDrawerSheet(drawerContainerColor = Background) {
+                ProfileContent(compact = true)
+            }
         },
     ) {
         Scaffold(
@@ -233,10 +245,24 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 startDestination = BeatlyDestinations.HOME,
                 modifier = Modifier.padding(innerPadding),
             ) {
+                composable(BeatlyDestinations.PROFILE) { ProfileContent(compact = false) }
+                composable(BeatlyDestinations.ACTIVITY) {
+                    ListeningActivityScreen(
+                        history = history,
+                        paused = com.beatly.app.core.data.preferences.PersonalOption.PAUSE_LISTENS in personalOptions,
+                        likedIds = playerLikedIds,
+                        onBack = { navController.popBackStack() },
+                        onHistory = { navController.navigate(BeatlyDestinations.library(HISTORY_KEY)) },
+                        onPlay = { track, queue ->
+                            playerViewModel.playActivity(track, queue)
+                            navController.navigate(BeatlyDestinations.PLAYER)
+                        },
+                    )
+                }
                 composable(BeatlyDestinations.HOME) {
                     HomeScreen(
                         userName = userName,
-                        onOpenProfile = { scope.launch { drawerState.open() } },
+                        onOpenProfile = { navController.navigate(BeatlyDestinations.PROFILE) { launchSingleTop = true } },
                         onOpenSearch = {
                             navController.navigate(BeatlyDestinations.SEARCH) {
                                 popUpTo(BeatlyDestinations.HOME) { saveState = true }
@@ -430,8 +456,5 @@ fun MainScreen(modifier: Modifier = Modifier) {
             },
             onDismiss = { showCreatePlaylist = false },
         )
-    }
-    if (showStats) {
-        ListeningStatsDialog(listeningStats) { showStats = false }
     }
 }

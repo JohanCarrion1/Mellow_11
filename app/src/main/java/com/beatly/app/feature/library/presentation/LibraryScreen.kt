@@ -69,6 +69,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.beatly.app.core.data.download.FavoritesDownloadProgress
 import com.beatly.app.core.data.preferences.RecentTrack
+import com.beatly.app.core.data.preferences.PersonalOption
 import com.beatly.app.core.designsystem.component.CreatePlaylistDialog
 import com.beatly.app.core.designsystem.component.DownloadTypeDialog
 import com.beatly.app.core.designsystem.component.EmptyState
@@ -87,8 +88,9 @@ internal fun LibraryScreen(
 ) {
     var openedKey by rememberSaveable(initialCollection) { mutableStateOf(initialCollection) }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
-    var order by rememberSaveable { mutableStateOf(LibraryOrder.RECENT) }
-    var grid by rememberSaveable { mutableStateOf(false) }
+    val options by viewModel.options.collectAsStateWithLifecycle()
+    val order = if (PersonalOption.ALPHABETICAL in options) LibraryOrder.TITLE else LibraryOrder.RECENT
+    val grid = PersonalOption.GRID in options
     var searchOpen by rememberSaveable(openedKey) { mutableStateOf(false) }
     var query by rememberSaveable(openedKey) { mutableStateOf("") }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -190,9 +192,9 @@ internal fun LibraryScreen(
                 },
                 onOrder = {
                     if (order != it) resetBrowserScroll()
-                    order = it
+                    viewModel.setOption(PersonalOption.ALPHABETICAL, it == LibraryOrder.TITLE)
                 },
-                onToggleGrid = { grid = !grid },
+                onToggleGrid = { viewModel.setOption(PersonalOption.GRID, !grid) },
             )
             val collections = remember(favorites, saved, filter, order, search) {
                 visibleCollections(favorites, saved, filter, order, search)

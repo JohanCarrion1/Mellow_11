@@ -89,7 +89,7 @@ internal fun ListeningHistory(
         ConfirmActionDialog(
             title = "¿Borrar el historial?",
             icon = Icons.Outlined.History,
-            description = "Se eliminarán las escuchas de este dispositivo y se reiniciará tu mix de repetición.",
+            description = "Se borrarán tus estadísticas y escuchas recientes en este dispositivo. Se reiniciará tu mix de repetición.",
             action = "Borrar historial",
             onDismiss = { showClearDialog = false },
         ) { onClear() }

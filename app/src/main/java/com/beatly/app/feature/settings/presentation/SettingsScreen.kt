@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import com.beatly.app.core.data.preferences.PersonalOption
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Album
@@ -71,6 +73,8 @@ import org.koin.androidx.compose.koinViewModel
 private enum class SettingsPage(val title: String) {
     HOME("Ajustes"),
     ACCOUNT("Cuenta"),
+    PRIVACY("Privacidad e historial"),
+    APPEARANCE("Biblioteca y listas"),
     PLAYBACK("Reproducción"),
     DOWNLOADS("Descargas"),
     DATA("Datos y audio"),
@@ -141,6 +145,18 @@ internal fun SettingsScreen(
                         }
                         SettingsPanel {
                             SettingsAction(
+                                "Biblioteca y listas", Icons.Outlined.GridView,
+                                onClick = { page = SettingsPage.APPEARANCE },
+                                subtitle = "Vista, orden, tamaño de portadas y duración",
+                            )
+                            SettingsDivider()
+                            SettingsAction(
+                                "Privacidad e historial", Icons.Outlined.PrivacyTip,
+                                onClick = { page = SettingsPage.PRIVACY },
+                                subtitle = "Pausa o borra tus escuchas y búsquedas",
+                            )
+                            SettingsDivider()
+                            SettingsAction(
                                 "Avanzado", Icons.Outlined.Tune,
                                 onClick = { page = SettingsPage.SOURCES },
                                 subtitle = "Catálogos de música y configuración técnica",
@@ -154,6 +170,8 @@ internal fun SettingsScreen(
                         )
                     }
 
+                    SettingsPage.PRIVACY -> PrivacyPanel(viewModel)
+                    SettingsPage.APPEARANCE -> LibraryOptions(viewModel)
                     SettingsPage.ACCOUNT -> SettingsAccount(
                         name, email, photoUrl, syncStatus, onSync, onOpenYoutube, viewModel::logOut,
                     )
@@ -423,4 +441,60 @@ private fun automaticLabel(mode: AutomaticDownload): String = when (mode) {
     AutomaticDownload.OFF -> "Desactivado"
     AutomaticDownload.INTERNAL -> "Solo en la app"
     AutomaticDownload.LOCAL -> "MP3 en Música"
+}
+
+@Composable
+private fun LibraryOptions(viewModel: SettingsViewModel) {
+    val options by viewModel.options.collectAsStateWithLifecycle()
+    SettingsPanel {
+        SettingsToggle("Vista de cuadrícula", "Muestra las colecciones como mosaicos.",
+            PersonalOption.GRID in options, { viewModel.setOption(PersonalOption.GRID, it) }
+        ) { SettingsIcon(Icons.Outlined.GridView) }
+        SettingsDivider()
+        SettingsToggle("Orden alfabético", "Ordena la biblioteca por nombre. Al desactivarlo verás primero lo reciente.",
+            PersonalOption.ALPHABETICAL in options, { viewModel.setOption(PersonalOption.ALPHABETICAL, it) }
+        ) { SettingsIcon(Icons.Outlined.SortByAlpha) }
+    }
+    SettingsPanel {
+        SettingsToggle("Listas compactas", "Reduce las portadas para ver más canciones.",
+            PersonalOption.COMPACT in options, { viewModel.setOption(PersonalOption.COMPACT, it) }
+        ) { SettingsIcon(Icons.Outlined.ViewAgenda) }
+        SettingsDivider()
+        SettingsToggle("Ocultar duración", "Deja solo el artista debajo del título en las listas.",
+            PersonalOption.HIDE_DURATION in options, { viewModel.setOption(PersonalOption.HIDE_DURATION, it) }
+        ) { SettingsIcon(Icons.Outlined.Timer) }
+    }
+}
+
+@Composable
+private fun PrivacyPanel(viewModel: SettingsViewModel) {
+    val options by viewModel.options.collectAsStateWithLifecycle()
+    var confirm by rememberSaveable { mutableStateOf<PersonalOption?>(null) }
+    SettingsPanel {
+        SettingsToggle("Pausar historial de escucha", "Detiene las estadísticas y la lista de recientes. La cola se sigue guardando.",
+            PersonalOption.PAUSE_LISTENS in options, { viewModel.setOption(PersonalOption.PAUSE_LISTENS, it) }
+        ) { SettingsIcon(Icons.Outlined.History) }
+        SettingsDivider()
+        SettingsAction("Borrar escuchas", Icons.Outlined.DeleteOutline,
+            onClick = { confirm = PersonalOption.PAUSE_LISTENS })
+    }
+    SettingsPanel {
+        SettingsToggle("Pausar historial de búsqueda", "Las consultas nuevas no aparecerán en búsquedas recientes.",
+            PersonalOption.PAUSE_SEARCH in options, { viewModel.setOption(PersonalOption.PAUSE_SEARCH, it) }
+        ) { SettingsIcon(Icons.Outlined.Search) }
+        SettingsDivider()
+        SettingsAction("Borrar búsquedas", Icons.Outlined.DeleteOutline,
+            onClick = { confirm = PersonalOption.PAUSE_SEARCH })
+    }
+    confirm?.let {
+        val search = it == PersonalOption.PAUSE_SEARCH
+        ConfirmActionDialog(
+            title = if (search) "¿Borrar búsquedas?" else "¿Borrar escuchas?",
+            icon = Icons.Outlined.DeleteOutline,
+            description = if (search) "Se eliminarán las búsquedas recientes de este dispositivo."
+                else "Se borrarán las estadísticas y las escuchas recientes de este dispositivo. Conservarás tus favoritas y playlists.",
+            action = "Borrar",
+            onDismiss = { confirm = null },
+        ) { viewModel.clearHistory(search) }
+    }
 }

@@ -1,10 +1,10 @@
 # Mellow
 
-<img src="app/src/main/res/drawable-nodpi/mellow_logo.webp" width="128" alt="Icono dorado de Mellow">
+<img src="app/src/main/res/drawable-nodpi/mellow_icon_fallback.webp" width="128" alt="Disco dorado de Mellow">
 
 Aplicación Android **100% nativa** (sin WebView) para buscar y reproducir música, con reproductor completo, cola, playlists, "Me gusta", biblioteca y descargas para reproducción offline.
 
-**Mellow 1.1.45** estrena un monograma dorado y ventanas renovadas. En el perfil, «Estadísticas de escucha» muestra tus reproducciones, canciones distintas y los tres artistas más escuchados del historial local. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-dialogs-1.1.45)
+**Mellow 1.1.46** estrena un disco dorado sobre negro, perfil y estadísticas a pantalla completa, controles de privacidad y listas personalizables. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-profile-1.1.46)
 
 La secuencia de versiones y la configuración de firma permanente están documentadas en [UPDATES.md](UPDATES.md).
 
@@ -19,6 +19,9 @@ La secuencia de versiones y la configuración de firma permanente están documen
 - **YouTube Music**: desde Biblioteca, autoriza el acceso de solo lectura a las playlists disponibles para tu cuenta de YouTube y ábrelas en el servicio oficial.
 - **Copias de playlists**: guarda una playlist como JSON desde su pantalla de detalle. Restáurala como una lista nueva desde **Biblioteca → Importar playlist**. El archivo guarda los datos de las canciones y omite el audio, las credenciales y los enlaces de reproducción temporales.
 - **Descargas**: escucha sin conexión en la app o exportación a Música/Beatly como MP3. Desde **Tus favoritas → Descargar**, procesa archivos que ya están disponibles en el dispositivo.
+- **Perfil y actividad**. Toca el avatar para consultar las últimas 100 canciones distintas del historial local. Filtra por favoritas o repetidas, explora artistas y álbumes, reproduce el resultado o comparte un resumen.
+- **Privacidad e historial**. Permite pausar y borrar búsquedas y escuchas por separado. La cola se sigue guardando para reanudar la reproducción.
+- **Biblioteca y listas**. Elige cuadrícula o lista, orden alfabético o reciente, portadas compactas y visibilidad de la duración.
 - **Ajustes**: cuenta y sincronización, reproducción, descargas y uso de datos. Los catálogos se configuran desde Avanzado.
 
 ## Stack
@@ -35,7 +38,7 @@ La secuencia de versiones y la configuración de firma permanente están documen
 ## Tema
 
 - Fondo oscuro cálido `#100D0B`
-- Acento dorado `#ECC16F`
+- Acento dorado `#CF9C60`
 
 ## Requisitos
 

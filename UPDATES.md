@@ -1,7 +1,7 @@
 # Versiones y actualizaciones de Mellow
 
-La versión actual es **1.1.45** (código Android **46**). Mantiene el paquete
-`com.beatly.app` y la firma de compatibilidad de **1.1.44**.
+La versión actual es **1.1.46** (código Android **47**). Mantiene el paquete
+`com.beatly.app` y la firma de compatibilidad de **1.1.45**.
 `version.properties` es la fuente de versión para Gradle y Actions.
 
 Para preparar cada versión siguiente:
@@ -12,6 +12,13 @@ python3 scripts/version.py --bump
 
 El comando incrementa el último número y el código Android juntos. Volver a
 compilar el mismo código no cambia de versión.
+
+## 1.1.46
+
+- Perfil a pantalla completa desde el avatar y menú lateral con accesos a biblioteca, cola y YouTube Music.
+- Estadísticas navegables por canción, artista y álbum, con filtros y reproducción directa.
+- Ajustes para personalizar listas y pausar o borrar historiales locales por separado.
+- Nuevo disco dorado sin letras en la app y su variante monocroma en las notificaciones.
 
 ## 1.1.45
 
