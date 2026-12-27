@@ -26,10 +26,19 @@ class PlayerViewModel(
     private val likeRepository: LikeRepository,
     private val sleepTimer: SleepTimer,
     private val recommendations: RecommendationEngine,
-    userPreferences: UserPreferences,
+    private val userPreferences: UserPreferences,
 ) : ViewModel() {
 
     val state: StateFlow<PlayerUiState> = playerConnection.state
+    val introMarks = userPreferences.introMarks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    fun introPosition(id: String) = playerConnection.introPosition(id)
+
+    fun setIntroMark(id: String, position: Long?) {
+        viewModelScope.launch { userPreferences.setIntroMark(id, position) }
+    }
+
     val sleepTimerState = sleepTimer.state
     val artworkColorsEnabled = userPreferences.artworkColorsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)

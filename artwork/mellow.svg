@@ -9,8 +9,19 @@
       <stop stop-color="#965025"/><stop offset=".56" stop-color="#d89549"/>
       <stop offset="1" stop-color="#ffe1a8"/>
     </linearGradient>
+    <filter id="halo" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="22" result="wide"/>
+      <feFlood flood-color="#ff930e" flood-opacity=".68"/>
+      <feComposite in2="wide" operator="in" result="aura"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="near"/>
+      <feFlood flood-color="#ffb645" flood-opacity=".95"/>
+      <feComposite in2="near" operator="in" result="edge"/>
+      <feMerge><feMergeNode in="aura"/><feMergeNode in="edge"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <g filter="url(#halo)" stroke="#ffe5a6" stroke-width="1.6">
   <path fill="url(#champagne)" d="M87 383C60 274 96 203 185 172C269 143 359 147 448 73C426 179 352 215 250 233C169 247 114 294 87 383Z"/>
   <path fill="url(#bronze)" d="M107 400C130 310 181 263 256 251C311 242 356 229 390 207C373 277 312 313 239 326C173 337 139 356 107 400Z"/>
   <path fill="url(#champagne)" d="M121 424C169 353 235 358 315 322C285 404 210 388 121 424Z"/>
+  </g>
 </svg>

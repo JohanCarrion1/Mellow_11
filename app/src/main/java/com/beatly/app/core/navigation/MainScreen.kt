@@ -434,7 +434,13 @@ fun MainScreen(modifier: Modifier = Modifier) {
     }
 
     (playlistTrack ?: menuTrack)?.let { track ->
+        val marks by playerViewModel.introMarks.collectAsStateWithLifecycle()
+        // Freeze the timestamp when the sheet opens, even if playback keeps advancing.
+        val marker = remember(track.id) { playerViewModel.introPosition(track.id) }
         TrackMenuSheet(
+            marker = marker,
+            savedStart = marks[track.id],
+            onStartChanged = { playerViewModel.setIntroMark(track.id, it) },
             track = track,
             startInPlaylist = playlistTrack != null,
             onDismiss = {

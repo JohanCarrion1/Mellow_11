@@ -99,7 +99,7 @@ class PlaybackService : MediaSessionService() {
         val mediaSourceFactory = DefaultMediaSourceFactory(audioCache.factory)
             .setLoadErrorHandlingPolicy(loadErrors)
 
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, MusicRenderers(this))
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -124,6 +124,14 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             preferences.skipSilenceEnabled.distinctUntilChanged().collect { enabled ->
                 player.skipSilenceEnabled = enabled
+            }
+        }
+        val introStart = IntroStart()
+        player.addListener(introStart)
+        scope.launch {
+            preferences.introMarks.collect { marks ->
+                introStart.marks = marks
+                introStart.applyIfReady(player)
             }
         }
         observeListening(player)

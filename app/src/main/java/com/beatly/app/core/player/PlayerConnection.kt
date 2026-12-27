@@ -255,6 +255,12 @@ class PlayerConnection(
         scope.launch { userPreferences.addRecentTrack(RecentTrack.from(track)) }
     }
 
+    fun introPosition(id: String): Long? {
+        val player = controller ?: return null
+        if (player.currentMediaItem?.mediaId != id || !player.isCurrentMediaItemSeekable) return null
+        return player.currentPosition.takeIf { shouldStartAtMark(it, player.duration, 0L) }
+    }
+
     fun playPause() {
         val mediaController = controller ?: return
         when {

@@ -4,7 +4,7 @@
 
 Aplicación Android **100% nativa** (sin WebView) para buscar y reproducir música, con reproductor completo, cola, playlists, "Me gusta", biblioteca y descargas para reproducción offline.
 
-**Mellow 1.1.46** estrena un ala dorada sobre negro, perfil y estadísticas a pantalla completa, controles de privacidad y listas personalizables. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-profile-1.1.46)
+**Mellow 1.1.47** ajusta el recorte de silencios, permite guardar el inicio de cada canción y añade un halo al ala dorada. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-silence-1.1.47)
 
 La secuencia de versiones y la configuración de firma permanente están documentadas en [UPDATES.md](UPDATES.md).
 
@@ -14,6 +14,7 @@ La secuencia de versiones y la configuración de firma permanente están documen
 - **Inicio (Descubrir)**: recomendaciones con "Reproducir todo".
 - **Búsqueda unificada**: resultados de distintos catálogos, con prioridad para coincidencias de canción y artista y carga por páginas.
 - **Reproductor (Media3/ExoPlayer)**: servicio en primer plano, notificación de medios, mini-reproductor, pantalla completa con color de portada, aleatorio, repetición y cola de reproducción visible (saltar/eliminar pistas).
+- **Silencios e intros**. Activa «Saltar silencios» en Ajustes → Reproducción para acortar tramos de bajo nivel. Para saltar una intro musical, abre ⋮ en el reproductor en el segundo deseado y elige «Empezar aquí». El punto se guarda en el dispositivo y funciona independientemente del interruptor de silencios. Usa «Quitar inicio» para borrarlo.
 - **Persistencia de reproducción**: aleatorio, repetición y última cola se restauran al abrir la app (reanuda en pausa).
 - **Biblioteca**: favoritos, playlists, álbumes y artistas en lista o cuadrícula, con búsqueda, orden y accesos a descargas e historial. Los álbumes se muestran cuando las canciones guardadas tienen ese dato.
 - **YouTube Music**: desde Biblioteca, autoriza el acceso de solo lectura a las playlists disponibles para tu cuenta de YouTube y ábrelas en el servicio oficial.

@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Flag
+import com.beatly.app.core.common.formatDurationMs
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -65,6 +67,9 @@ fun TrackMenuSheet(
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onDownload: (Track, DownloadType) -> Unit,
+    marker: Long?,
+    savedStart: Long?,
+    onStartChanged: (Long?) -> Unit,
     startInPlaylist: Boolean = false,
     viewModel: TrackMenuViewModel = koinViewModel(),
 ) {
@@ -99,6 +104,16 @@ fun TrackMenuSheet(
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Divider)
+                if (marker != null) {
+                    MenuOption(Icons.Filled.Flag, "Empezar aquí · ${formatDurationMs(marker)}") {
+                        run { onStartChanged(marker) }
+                    }
+                }
+                if (savedStart != null) {
+                    MenuOption(Icons.Filled.Close, "Quitar inicio · ${formatDurationMs(savedStart)}") {
+                        run { onStartChanged(null) }
+                    }
+                }
                 MenuOption(Icons.Filled.Radio, "Iniciar radio") { run { viewModel.startRadio(track) } }
                 MenuOption(Icons.AutoMirrored.Filled.PlaylistPlay, "Reproducir a continuación") {
                     run { viewModel.playNext(track) }

@@ -46,4 +46,13 @@ class PersonalOptionsTest {
         assertEquals(emptyList<String>(), prefs.recentSearches.first())
         assertEquals(setOf(PersonalOption.GRID, PersonalOption.PAUSE_SEARCH), prefs.personalOptions.first())
     }
+
+    @Test fun introMarksAreIndependentAndRemovable() = runBlocking {
+        prefs.setIntroMark("first", 12_345L)
+        prefs.setIntroMark("second", 8_100L)
+        val restored = UserPreferences(store)
+        assertEquals(12_345L, restored.introMarks.first()["first"])
+        restored.setIntroMark("first", null)
+        assertEquals(mapOf("second" to 8_100L), prefs.introMarks.first())
+    }
 }

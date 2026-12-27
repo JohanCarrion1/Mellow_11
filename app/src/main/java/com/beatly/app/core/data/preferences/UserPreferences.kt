@@ -66,6 +66,20 @@ class UserPreferences(
     /** Keep playing similar music when the queue runs out. */
     val autoplayEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_AUTOPLAY] ?: true }
 
+    private fun readMarks(value: String?): Map<String, Long> =
+        value?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+
+    val introMarks = dataStore.data.map { it[KEY_INTROS] }.distinctUntilChanged().map(::readMarks)
+
+    suspend fun setIntroMark(id: String, positionMs: Long?) {
+        if (id.isBlank()) return
+        dataStore.edit { prefs ->
+            val marks = readMarks(prefs[KEY_INTROS]).toMutableMap()
+            if (positionMs == null) marks.remove(id) else marks[id] = positionMs
+            prefs[KEY_INTROS] = json.encodeToString(marks)
+        }
+    }
+
     val skipSilenceEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_SKIP_SILENCE] ?: false }
 
     val prefetchEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_PREFETCH] ?: true }
@@ -294,6 +308,7 @@ class UserPreferences(
         val KEY_AUTOMATIC_DOWNLOAD = stringPreferencesKey("automatic_download")
         val KEY_DOWNLOAD_QUALITY = stringPreferencesKey("download_quality")
         val KEY_AUTOPLAY = booleanPreferencesKey("player_autoplay")
+        val KEY_INTROS = stringPreferencesKey("track_intro_marks")
         val KEY_SKIP_SILENCE = booleanPreferencesKey("player_skip_silence")
         val KEY_PREFETCH = booleanPreferencesKey("player_prefetch_unmetered")
         val KEY_ARTWORK_COLORS = booleanPreferencesKey("player_artwork_colors")

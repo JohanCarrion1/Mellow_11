@@ -295,7 +295,7 @@ private fun SettingsPlayback(viewModel: SettingsViewModel, player: PlayerViewMod
     }
     SettingsPanel {
         SettingsToggle(
-            "Saltar silencios", "Acorta los tramos silenciosos.",
+            "Saltar silencios", "Acorta silencios desde 0,18 s. Para intros con música usa ⋮ → Empezar aquí en el reproductor.",
             skipSilence, viewModel::setSkipSilence,
         ) { SettingsIcon(Icons.AutoMirrored.Outlined.VolumeOff) }
         SettingsDivider()
