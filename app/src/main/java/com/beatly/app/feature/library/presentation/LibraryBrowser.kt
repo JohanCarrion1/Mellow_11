@@ -39,7 +39,8 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material3.AlertDialog
+import com.beatly.app.core.designsystem.component.ConfirmActionDialog
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -354,20 +355,13 @@ private fun PlaylistOptions(title: String, onDelete: () -> Unit) {
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("¿Eliminar esta playlist?") },
-            text = { Text(title) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) { Text("Eliminar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") }
-            },
-        )
+        ConfirmActionDialog(
+            title = "¿Eliminar playlist?",
+            icon = Icons.Outlined.DeleteOutline,
+            description = "Se eliminará «$title» de tu biblioteca.",
+            action = "Eliminar playlist",
+            onDismiss = { confirmDelete = false },
+        ) { onDelete() }
     }
 }
 

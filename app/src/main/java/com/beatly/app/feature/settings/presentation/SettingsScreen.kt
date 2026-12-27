@@ -37,12 +37,11 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.AlertDialog
+import com.beatly.app.core.designsystem.component.ConfirmActionDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -233,18 +232,14 @@ private fun SettingsAccount(
         SettingsAction("Cerrar sesión", Icons.AutoMirrored.Outlined.Logout, onClick = { confirmLogOut = true })
     }
     if (confirmLogOut) {
-        AlertDialog(
-            onDismissRequest = { confirmLogOut = false },
-            title = { Text("¿Cerrar sesión en Mellow?") },
-            text = { Text("Puedes volver a iniciar sesión para sincronizar tu biblioteca.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLogOut = false
-                    onLogOut()
-                }) { Text("Cerrar sesión") }
-            },
-            dismissButton = { TextButton(onClick = { confirmLogOut = false }) { Text("Cancelar") } },
-        )
+        ConfirmActionDialog(
+            title = "¿Cerrar sesión?",
+            icon = Icons.AutoMirrored.Outlined.Logout,
+            description = "Puedes volver a iniciar sesión para sincronizar tu biblioteca.",
+            action = "Cerrar sesión",
+            onDismiss = { confirmLogOut = false },
+            destructive = false,
+        ) { onLogOut() }
     }
 }
 
@@ -369,18 +364,13 @@ private fun SettingsDownloads(downloaded: Int, viewModel: SettingsViewModel, onO
         )
     }
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("¿Borrar las descargas de Mellow?") },
-            text = { Text("Se eliminarán tus copias sin conexión, incluidos los MP3 exportados desde Mellow.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    viewModel.clearDownloads()
-                }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancelar") } },
-        )
+        ConfirmActionDialog(
+            title = "¿Borrar las descargas?",
+            icon = Icons.Outlined.DeleteOutline,
+            description = "Se eliminarán tus copias sin conexión, incluidos los MP3 exportados desde Mellow.",
+            action = "Borrar descargas",
+            onDismiss = { confirmClear = false },
+        ) { viewModel.clearDownloads() }
     }
 }
 

@@ -34,14 +34,8 @@ class ProfileViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
-    val listeningStats = userPreferences.listeningHistory.map { history ->
-        val byArtist = history.filter { it.artist.isNotBlank() }.groupBy { it.artist }
-        ListeningStats(
-            songs = history.size,
-            plays = history.sumOf { it.playCount.toLong() },
-            mostPlayedArtist = byArtist.maxByOrNull { (_, tracks) -> tracks.sumOf { it.playCount.toLong() } }?.key,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListeningStats())
+    val listeningStats = userPreferences.listeningHistory.map { listeningSummary(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListeningStats())
 
     val canSync: StateFlow<Boolean> = auth.hasSession
 
@@ -63,9 +57,3 @@ class ProfileViewModel(
         viewModelScope.launch { sessionManager.logOut() }
     }
 }
-
-data class ListeningStats(
-    val songs: Int = 0,
-    val plays: Long = 0,
-    val mostPlayedArtist: String? = null,
-)

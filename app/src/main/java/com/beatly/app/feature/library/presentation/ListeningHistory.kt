@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material3.AlertDialog
+import com.beatly.app.core.designsystem.component.ConfirmActionDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,19 +86,12 @@ internal fun ListeningHistory(
     }
 
     if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("¿Borrar el historial?") },
-            text = { Text("Se eliminarán las escuchas de este dispositivo y se reiniciará tu mix de repetición.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearDialog = false
-                    onClear()
-                }) { Text("Borrar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Cancelar") }
-            },
-        )
+        ConfirmActionDialog(
+            title = "¿Borrar el historial?",
+            icon = Icons.Outlined.History,
+            description = "Se eliminarán las escuchas de este dispositivo y se reiniciará tu mix de repetición.",
+            action = "Borrar historial",
+            onDismiss = { showClearDialog = false },
+        ) { onClear() }
     }
 }

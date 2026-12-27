@@ -34,7 +34,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
+import com.beatly.app.core.designsystem.component.MellowDialog
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -230,45 +231,41 @@ internal fun LibraryScreen(
                 importOpen = false
             }
         }
-        AlertDialog(
-            onDismissRequest = close,
-            title = { Text("Importar playlist") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = link,
-                        onValueChange = {
-                            link = it
-                            viewModel.dismissImport()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Enlace público de YouTube") },
-                        singleLine = true,
-                        enabled = !importState.importing,
-                        isError = importState.error != null,
-                        supportingText = importState.error?.let { message -> { Text(message) } },
-                    )
-                    TextButton(
-                        onClick = { chooseCsv.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
-                        enabled = !importState.importing,
-                    ) {
-                        Text("Elegir CSV de N-Zik")
-                    }
-                    TextButton(
-                        onClick = { chooseBackup.launch(arrayOf("application/json", "application/octet-stream")) },
-                        enabled = !importState.importing,
-                    ) { Text("Restaurar copia de playlist") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.importPlaylist(link) }, enabled = link.isNotBlank() && !importState.importing) {
-                    Text(if (importState.importing) "Importando…" else "Importar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = close, enabled = !importState.importing) { Text("Cancelar") }
-            },
-        )
+        MellowDialog(
+            title = "Importar playlist",
+            icon = Icons.Outlined.FileUpload,
+            onDismiss = close,
+            dismissible = !importState.importing,
+        ) {
+            OutlinedTextField(
+                value = link,
+                onValueChange = {
+                    link = it
+                    viewModel.dismissImport()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Enlace público de YouTube") },
+                singleLine = true,
+                enabled = !importState.importing,
+                isError = importState.error != null,
+                supportingText = importState.error?.let { message -> { Text(message) } },
+            )
+            TextButton(
+                onClick = { chooseCsv.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
+                enabled = !importState.importing,
+            ) {
+                Text("Elegir CSV de N-Zik")
+            }
+            TextButton(
+                onClick = { chooseBackup.launch(arrayOf("application/json", "application/octet-stream")) },
+                enabled = !importState.importing,
+            ) { Text("Restaurar copia de playlist") }
+            Button(
+                onClick = { viewModel.importPlaylist(link) },
+                enabled = link.isNotBlank() && !importState.importing,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (importState.importing) "Importando…" else "Importar") }
+        }
     }
 
     if (showCreateDialog) {

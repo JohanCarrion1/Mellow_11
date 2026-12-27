@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="gold" x2=".25" y2="1">
+      <stop stop-color="#fff6bc"/><stop offset=".41" stop-color="#ffda61"/><stop offset="1" stop-color="#ff970c"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".9" y2=".3">
+      <stop stop-color="#b74900"/><stop offset=".44" stop-color="#ffbb22"/><stop offset="1" stop-color="#ffed8d"/>
+    </linearGradient>
+    <linearGradient id="shine" x2=".1" y2="1">
+      <stop stop-color="#fffde1"/><stop offset=".5" stop-color="#ffe071"/><stop offset="1" stop-color="#ffac0d"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#gold)" d="M68 368 146 158Q156 132 183 132H227L148 342Q138 368 111 368Z"/>
+  <path fill="url(#fold)" d="M183 132H227Q244 132 248 153L270 268 220 326 196 157Q193 136 183 132Z"/>
+  <path fill="url(#shine)" d="M218 312 339 151Q353 132 373 132H410L264 326Q232 367 218 312Z"/>
+  <path fill="url(#gold)" d="M410 132Q425 132 422 155L395 337Q390 368 361 368H318L350 168Q354 132 379 132Z"/>
+</svg>
