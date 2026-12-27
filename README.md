@@ -1,10 +1,10 @@
 # Mellow
 
-<img src="app/src/main/res/drawable-nodpi/mellow_icon_fallback.webp" width="128" alt="Disco dorado de Mellow">
+<img src="app/src/main/res/drawable-nodpi/mellow_icon_fallback.webp" width="128" alt="Ala dorada de Mellow">
 
 Aplicación Android **100% nativa** (sin WebView) para buscar y reproducir música, con reproductor completo, cola, playlists, "Me gusta", biblioteca y descargas para reproducción offline.
 
-**Mellow 1.1.46** estrena un disco dorado sobre negro, perfil y estadísticas a pantalla completa, controles de privacidad y listas personalizables. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-profile-1.1.46)
+**Mellow 1.1.46** estrena un ala dorada sobre negro, perfil y estadísticas a pantalla completa, controles de privacidad y listas personalizables. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-profile-1.1.46)
 
 La secuencia de versiones y la configuración de firma permanente están documentadas en [UPDATES.md](UPDATES.md).
 

@@ -18,7 +18,7 @@ compilar el mismo código no cambia de versión.
 - Perfil a pantalla completa desde el avatar y menú lateral con accesos a biblioteca, cola y YouTube Music.
 - Estadísticas navegables por canción, artista y álbum, con filtros y reproducción directa.
 - Ajustes para personalizar listas y pausar o borrar historiales locales por separado.
-- Nuevo disco dorado sin letras en la app y su variante monocroma en las notificaciones.
+- Nueva ala dorada sin letras en la app y su variante monocroma en las notificaciones.
 
 ## 1.1.45
 
