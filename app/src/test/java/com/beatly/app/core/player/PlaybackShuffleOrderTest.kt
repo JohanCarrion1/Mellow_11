@@ -3,6 +3,7 @@ package com.beatly.app.core.player
 import androidx.media3.common.C
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -66,6 +67,22 @@ class PlaybackShuffleOrderTest {
         assertNull(PlaybackShuffleOrder.restore(listOf(1, 0, 0), 3))
         assertNull(PlaybackShuffleOrder.restore(listOf(1, 0, 3), 3))
         assertNull(PlaybackShuffleOrder.restore(null, 3))
+    }
+
+    @Test
+    fun repeatAllStartsAtADifferentTrackAndMixesEveryNewRound() {
+        var order = PlaybackShuffleOrder.startAt(6, 2, random = Random(7))
+        repeat(8) { round ->
+            val next = checkNotNull(order.planNextRound(Random(round)))
+            assertEquals(order.getLastIndex(), next.atBoundary.getLastIndex())
+            assertEquals(order.getPreviousIndex(order.getLastIndex()),
+                next.atBoundary.getPreviousIndex(order.getLastIndex()))
+            assertEquals(next.next.getFirstIndex(), next.atBoundary.getFirstIndex())
+            assertNotEquals(order.getFirstIndex(), next.next.getFirstIndex())
+            assertNotEquals(order.getLastIndex(), next.next.getFirstIndex())
+            assertEquals((0..5).toSet(), next.next.indices().toSet())
+            order = next.next
+        }
     }
 
     private fun PlaybackShuffleOrder.indices(): List<Int> = buildList {

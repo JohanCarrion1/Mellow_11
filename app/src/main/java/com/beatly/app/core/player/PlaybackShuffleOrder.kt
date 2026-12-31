@@ -55,6 +55,24 @@ internal class PlaybackShuffleOrder private constructor(private val order: List<
         return PlaybackShuffleOrder(updated)
     }
 
+    /**
+     * ExoPlayer wraps to the first window. Stage the next round's first track while the last
+     * track of this round finishes, then install the new traversal when that track starts.
+     */
+    fun planNextRound(random: Random = Random.Default): NextRound? {
+        if (order.size < 3) return null
+        val candidates = order.drop(1).dropLast(if (order.size > 3) 2 else 1)
+        val first = candidates.random(random)
+        return NextRound(
+            atBoundary = PlaybackShuffleOrder(listOf(first) + order.filterNot { it == first }),
+            next = startAt(order.size, first, random = random),
+        )
+    }
+
+    data class NextRound(val atBoundary: PlaybackShuffleOrder, val next: PlaybackShuffleOrder)
+
+    fun matches(indices: List<Int>): Boolean = order == indices
+
     companion object {
         val EMPTY = PlaybackShuffleOrder(emptyList())
 

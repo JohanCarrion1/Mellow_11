@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 
 /** Shares ExoPlayer's queue order across the app, notification and lock screen. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -15,12 +16,30 @@ internal class RadioAwarePlayer(
 ) : ForwardingPlayer(player) {
 
     private val visited = LinkedHashSet<String>()
+    private var repeatBoundary: RepeatBoundary? = null
+
+    private data class RepeatBoundary(
+        val finished: PlaybackShuffleOrder,
+        val plan: PlaybackShuffleOrder.NextRound,
+        val lastUid: Any,
+        val nextUid: Any,
+    )
 
     init {
         updateShuffleOrder(PlaybackShuffleOrder.EMPTY)
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaItem?.let { visited.add(it.mediaId) }
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_REPEAT_MODE_CHANGED,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                        Player.EVENT_TIMELINE_CHANGED,
+                    )
+                ) updateRepeatBoundary()
             }
         })
     }
@@ -35,6 +54,7 @@ internal class RadioAwarePlayer(
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        repeatBoundary = null
         visited.clear()
         val first = mediaItems.firstOrNull()
         val extras = first?.mediaMetadata?.extras
@@ -72,6 +92,7 @@ internal class RadioAwarePlayer(
     override fun setMediaItems(mediaItems: List<MediaItem>) = setMediaItems(mediaItems, true)
 
     override fun clearMediaItems() {
+        repeatBoundary = null
         visited.clear()
         player.clearMediaItems()
     }
@@ -114,7 +135,13 @@ internal class RadioAwarePlayer(
 
     override fun seekToPreviousMediaItem() {
         if (!player.hasPreviousMediaItem()) return
-        player.seekToPreviousMediaItem()
+        val boundary = repeatBoundary
+        val current = player.currentMediaItemIndex
+        if (boundary != null && current == boundary.finished.getLastIndex()) {
+            player.seekTo(boundary.finished.getPreviousIndex(current), C.TIME_UNSET)
+        } else {
+            player.seekToPreviousMediaItem()
+        }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
     }
 
@@ -125,6 +152,44 @@ internal class RadioAwarePlayer(
             seekToPreviousMediaItem()
         }
     }
+
+    private fun updateRepeatBoundary() {
+        val repeats = player.shuffleModeEnabled && player.repeatMode == Player.REPEAT_MODE_ALL
+        val boundary = repeatBoundary
+        if (!repeats && boundary == null) return
+        val timeline = player.currentTimeline
+        val current = player.currentMediaItemIndex
+        val indices = timeline.shuffledMediaIndices()
+        val currentUid = timeline.uidAt(current)
+
+        if (boundary != null) {
+            val boundaryStillApplies = boundary.plan.atBoundary.matches(indices) &&
+                timeline.uidAt(boundary.finished.getLastIndex()) == boundary.lastUid &&
+                timeline.uidAt(boundary.plan.next.getFirstIndex()) == boundary.nextUid
+            if (boundaryStillApplies && repeats && currentUid == boundary.lastUid) return
+            repeatBoundary = null
+            if (boundaryStillApplies) {
+                if (repeats && currentUid == boundary.nextUid) {
+                    visited.clear()
+                    player.currentMediaItem?.let { visited.add(it.mediaId) }
+                    updateShuffleOrder(boundary.plan.next)
+                } else {
+                    updateShuffleOrder(boundary.finished)
+                }
+                return
+            }
+        }
+
+        if (!repeats || currentUid == null || current != indices.lastOrNull()) return
+        val finished = PlaybackShuffleOrder.restore(indices, timeline.windowCount) ?: return
+        val plan = finished.planNextRound() ?: return
+        val nextUid = timeline.uidAt(plan.next.getFirstIndex()) ?: return
+        repeatBoundary = RepeatBoundary(finished, plan, currentUid, nextUid)
+        updateShuffleOrder(plan.atBoundary)
+    }
+
+    private fun Timeline.uidAt(index: Int): Any? =
+        if (index in 0 until windowCount) getWindow(index, Timeline.Window()).uid else null
 
     private companion object {
         const val RESTART_AFTER_MS = 3_000L
