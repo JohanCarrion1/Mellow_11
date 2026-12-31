@@ -15,15 +15,16 @@ data class SyncBase(
 )
 
 interface SyncBaseStore {
-    fun load(): SyncBase
+    fun load(userId: String): SyncBase
     fun save(base: SyncBase)
 }
 
 class PrefsTokenStore(context: Context) : TokenStore {
     private val prefs = context.getSharedPreferences("beatly_session", Context.MODE_PRIVATE)
     override fun load(): String? = prefs.getString("tokens", null)
-    override fun save(value: String?) {
-        prefs.edit().apply { if (value == null) remove("tokens") else putString("tokens", value) }.apply()
+    override fun loadOwner(): String? = prefs.getString("library_owner", null)
+    override fun save(value: String?, ownerId: String?) {
+        prefs.edit().putString("tokens", value).putString("library_owner", ownerId).apply()
     }
 }
 
@@ -31,11 +32,15 @@ class PrefsSyncBaseStore(context: Context) : SyncBaseStore {
     private val prefs = context.getSharedPreferences("beatly_sync", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
-    override fun load(): SyncBase =
-        prefs.getString("base", null)?.let { runCatching { json.decodeFromString<SyncBase>(it) }.getOrNull() }
-            ?: SyncBase()
+    fun legacyOwner(): String? = read("base")?.userId
+
+    override fun load(userId: String): SyncBase = read("base:$userId") ?: SyncBase(userId)
 
     override fun save(base: SyncBase) {
-        prefs.edit().putString("base", json.encodeToString(base)).apply()
+        val userId = requireNotNull(base.userId)
+        prefs.edit().putString("base:$userId", json.encodeToString(base)).apply()
     }
+
+    private fun read(key: String): SyncBase? =
+        prefs.getString(key, null)?.let { runCatching { json.decodeFromString<SyncBase>(it) }.getOrNull() }
 }

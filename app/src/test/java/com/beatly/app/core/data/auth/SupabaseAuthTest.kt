@@ -157,4 +157,24 @@ class SupabaseAuthTest {
             assertEquals("u-9", a.userId)
         }
     }
+
+    @Test fun expiredSessionKeepsTheOfflineLibraryUntilSignOut() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(400))
+            val tokens = MemoryTokenStore().apply {
+                save("""{"accessToken":"old","refreshToken":"expired","expiresAtMs":1,"userId":"owner-a"}""")
+            }
+            fun loadAuth() = SupabaseAuth(
+                OkHttpClient(), server.url("/").toString(), "public-key", Session(loggedIn = true), Store(),
+                CoroutineScope(Dispatchers.Unconfined), tokens,
+            )
+            assertNull(loadAuth().accessToken(expectedUserId = "owner-a"))
+            val reopened = loadAuth()
+            assertEquals("owner-a", reopened.activeUser.value)
+            assertNull(reopened.userId)
+            reopened.signOut()
+            assertNull(reopened.activeUser.value)
+            assertNull(loadAuth().activeUser.value)
+        }
+    }
 }

@@ -83,7 +83,7 @@ class AuthViewModel(
     }
 
     fun logout() {
-        viewModelScope.launch { sessionManager.logOut() }
+        viewModelScope.launch { supabaseAuth.signOut() }
     }
 
     private fun isValid(email: String, password: String): Boolean {

@@ -1,35 +1,45 @@
 package com.beatly.app.core.data.repository
 
-import com.beatly.app.core.data.local.dao.LikedTrackDao
-import com.beatly.app.core.data.local.dao.TrackDao
+import androidx.room.withTransaction
+import com.beatly.app.core.data.auth.SupabaseAuth
+import com.beatly.app.core.data.local.BeatlyDatabase
 import com.beatly.app.core.data.local.entity.LikedTrackEntity
 import com.beatly.app.core.data.mapper.toDomain
 import com.beatly.app.core.data.mapper.toEntity
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.repository.LikeRepository
+import com.beatly.app.core.domain.repository.LikedRecordings
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LikeRepositoryImpl(
-    private val trackDao: TrackDao,
-    private val likedTrackDao: LikedTrackDao,
+    private val database: BeatlyDatabase,
+    private val auth: SupabaseAuth,
 ) : LikeRepository {
+    private val trackDao = database.trackDao()
+    private val likedTrackDao = database.likedTrackDao()
 
     override fun observeLiked(): Flow<List<Track>> =
-        likedTrackDao.observeLiked().map { entities -> entities.map { it.toDomain() } }
-
-    override fun observeLikedIds(): Flow<Set<String>> =
-        likedTrackDao.observeLikedIds().map { ids -> ids.toSet() }
-
-    override fun isLiked(trackId: String): Flow<Boolean> =
-        likedTrackDao.isLiked(trackId)
+        auth.activeUser.flatMapLatest { userId ->
+            likedTrackDao.observeLiked(userId.orEmpty())
+                .map { entities -> entities.map { it.toDomain() } }
+                .onStart { emit(emptyList()) }
+        }
 
     override suspend fun toggleLike(track: Track) {
-        if (likedTrackDao.isLikedOnce(track.id)) {
-            likedTrackDao.delete(track.id)
-        } else {
-            trackDao.upsert(track.toEntity())
-            likedTrackDao.insert(LikedTrackEntity(trackId = track.id, likedAt = System.currentTimeMillis()))
+        val ownerId = auth.activeUser.value.orEmpty()
+        database.withTransaction {
+            val matches = LikedRecordings(likedTrackDao.likedTracks(ownerId).map { it.toDomain() }).idsFor(track)
+            if (matches.isNotEmpty()) {
+                for (batch in matches.chunked(400)) likedTrackDao.delete(ownerId, batch)
+            } else {
+                trackDao.upsert(track.toEntity())
+                likedTrackDao.insert(LikedTrackEntity(ownerId, track.id, System.currentTimeMillis()))
+            }
         }
     }
 }

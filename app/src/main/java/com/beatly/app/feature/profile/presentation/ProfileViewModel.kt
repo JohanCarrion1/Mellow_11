@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 class ProfileViewModel(
     private val sessionManager: SessionManager,
     private val playlistRepository: PlaylistRepository,
-    auth: SupabaseAuth,
+    private val auth: SupabaseAuth,
     private val sync: LibrarySync,
     userPreferences: UserPreferences,
 ) : ViewModel() {
@@ -27,8 +27,9 @@ class ProfileViewModel(
 
 
     /** Línea de estado de la copia en la nube que se ve bajo tu nombre en el menú. */
-    val syncText: StateFlow<String> = combine(auth.hasSession, sync.status) { has, status ->
+    val syncText: StateFlow<String> = combine(auth.hasSession, auth.activeUser, sync.status) { has, userId, status ->
         when {
+            !has && userId != null -> "Biblioteca disponible · vuelve a iniciar sesión para sincronizar"
             !has -> "Biblioteca guardada en este dispositivo"
             status is SyncStatus.Working -> "Sincronizando tu música…"
             status is SyncStatus.Done -> "Música guardada en la nube"
@@ -57,6 +58,6 @@ class ProfileViewModel(
     }
 
     fun logOut() {
-        viewModelScope.launch { sessionManager.logOut() }
+        viewModelScope.launch { auth.signOut() }
     }
 }

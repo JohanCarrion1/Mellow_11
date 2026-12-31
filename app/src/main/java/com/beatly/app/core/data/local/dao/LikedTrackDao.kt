@@ -15,32 +15,26 @@ interface LikedTrackDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(like: LikedTrackEntity)
 
-    @Query("DELETE FROM liked_tracks WHERE trackId = :trackId")
-    suspend fun delete(trackId: String)
+    @Query("DELETE FROM liked_tracks WHERE ownerId = :ownerId AND trackId IN (:trackIds)")
+    suspend fun delete(ownerId: String, trackIds: List<String>)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM liked_tracks WHERE trackId = :trackId)")
-    suspend fun isLikedOnce(trackId: String): Boolean
+    @Query("SELECT * FROM liked_tracks WHERE ownerId = :ownerId")
+    suspend fun all(ownerId: String): List<LikedTrackEntity>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM liked_tracks WHERE trackId = :trackId)")
-    fun isLiked(trackId: String): Flow<Boolean>
+    @Query("SELECT * FROM liked_tracks WHERE ownerId = :ownerId ORDER BY trackId")
+    fun observeEntries(ownerId: String): Flow<List<LikedTrackEntity>>
 
-    @Query("SELECT * FROM liked_tracks")
-    suspend fun all(): List<LikedTrackEntity>
-
-    @Query("SELECT * FROM liked_tracks ORDER BY trackId")
-    fun observeEntries(): Flow<List<LikedTrackEntity>>
-
-    @Query("SELECT * FROM liked_tracks WHERE trackId = :trackId")
-    suspend fun find(trackId: String): LikedTrackEntity?
-
-    @Query("SELECT trackId FROM liked_tracks")
-    fun observeLikedIds(): Flow<List<String>>
+    @Query("SELECT * FROM liked_tracks WHERE ownerId = :ownerId AND trackId = :trackId")
+    suspend fun find(ownerId: String, trackId: String): LikedTrackEntity?
 
     @Transaction
     @Query(
         "SELECT t.* FROM tracks t " +
             "INNER JOIN liked_tracks l ON t.id = l.trackId " +
-            "ORDER BY l.likedAt DESC",
+            "WHERE l.ownerId = :ownerId ORDER BY l.likedAt DESC, l.trackId",
     )
-    fun observeLiked(): Flow<List<TrackEntity>>
+    fun observeLiked(ownerId: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT t.* FROM tracks t JOIN liked_tracks l ON t.id = l.trackId WHERE l.ownerId = :ownerId")
+    suspend fun likedTracks(ownerId: String): List<TrackEntity>
 }

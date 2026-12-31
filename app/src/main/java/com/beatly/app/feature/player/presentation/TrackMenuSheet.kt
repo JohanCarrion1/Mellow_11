@@ -1,5 +1,7 @@
 package com.beatly.app.feature.player.presentation
 
+import com.beatly.app.core.domain.repository.LikedRecordings
+
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -73,14 +75,14 @@ fun TrackMenuSheet(
     startInPlaylist: Boolean = false,
     viewModel: TrackMenuViewModel = koinViewModel(),
 ) {
-    val likedIds by viewModel.likedIds.collectAsStateWithLifecycle()
+    val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     var step by remember(track.id, startInPlaylist) {
         mutableStateOf(if (startInPlaylist) MenuStep.PLAYLIST else MenuStep.OPTIONS)
     }
     val context = LocalContext.current
-    val liked = track.id in likedIds
+    val liked = remember(track, likedTracks) { track in LikedRecordings(likedTracks) }
     val download = downloads[track.id] ?: TrackDownloadUi.None
 
     fun run(action: () -> Unit) {

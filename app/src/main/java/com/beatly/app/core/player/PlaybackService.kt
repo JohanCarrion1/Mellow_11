@@ -1,5 +1,7 @@
 package com.beatly.app.core.player
 
+import com.beatly.app.core.domain.repository.LikedRecordings
+
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.SystemClock
@@ -73,7 +75,7 @@ class PlaybackService : MediaSessionService() {
     private var listeningJob: Job? = null
     private var radio: RadioController? = null
     private val likes: LikeRepository by inject()
-    private var likedIds: Set<String> = emptySet()
+    private var likedRecordings = LikedRecordings()
 
     override fun onCreate() {
         super.onCreate()
@@ -251,8 +253,8 @@ class PlaybackService : MediaSessionService() {
                 refreshNotificationButtons()
         })
         scope.launch {
-            likes.observeLikedIds().collect { ids ->
-                likedIds = ids
+            likes.observeLiked().collect { tracks ->
+                likedRecordings = LikedRecordings(tracks)
                 refreshNotificationButtons()
             }
         }
@@ -387,7 +389,7 @@ class PlaybackService : MediaSessionService() {
         val player = session.player
         session.setMediaButtonPreferences(
             NotificationButtons.build(
-                liked = player.currentMediaItem?.mediaId?.let { it in likedIds } == true,
+                liked = currentTrack(player)?.let { it in likedRecordings } == true,
                 shuffleEnabled = player.shuffleModeEnabled,
             ),
         )

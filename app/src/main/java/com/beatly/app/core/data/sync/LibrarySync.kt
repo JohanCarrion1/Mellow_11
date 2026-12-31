@@ -10,6 +10,7 @@ import com.beatly.app.core.data.local.entity.TrackEntity
 import com.beatly.app.core.domain.model.TrackSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,7 +20,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -52,16 +55,16 @@ class LibrarySync(
     private val lock = Mutex()
     private var started = false
 
-    @OptIn(FlowPreview::class)
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     fun start() {
         if (started) return
         started = true
-        val changes = combine(
-            auth.activeUser,
-            likes.observeEntries(),
-            playlists.observePlaylists(),
-            playlists.observeEntries(),
-        ) { user, likes, lists, entries -> LibraryChanges(user, likes, lists, entries) }.distinctUntilChanged()
+        val changes = auth.activeUser.flatMapLatest { userId ->
+            if (userId == null) flowOf(LibraryChanges(null, emptyList(), emptyList(), emptyList()))
+            else combine(likes.observeEntries(userId), playlists.observePlaylists(userId), playlists.observeEntries(userId)) {
+                likes, lists, entries -> LibraryChanges(userId, likes, lists, entries)
+            }
+        }.distinctUntilChanged()
         val refresh = flow {
             while (true) {
                 delay(if (status.value is SyncStatus.Failed) 25_000L else 90_000L)
@@ -86,7 +89,7 @@ class LibrarySync(
             return@withLock
         }
         _status.value = SyncStatus.Working
-        val base = baseStore.load().let { if (it.userId == userId) it else SyncBase(userId) }
+        val base = baseStore.load(userId)
         val errors = mutableListOf<String>()
 
         // Each table has its own merge. A failed read or write of likes must not block playlists.
@@ -110,7 +113,7 @@ class LibrarySync(
         base: Map<String, String>,
         errors: MutableList<String>,
     ): Map<String, String> {
-        val local = likes.all().associateBy { it.trackId }
+        val local = likes.all(userId).associateBy { it.trackId }
         val localPrint = local.mapValues { it.value.likedAt.toString() }
         val remoteRows = remote.likes(userId).associateBy { it.trackId }
         val cloudPrint = remoteRows.mapValues { it.value.likedAt.toString() }
@@ -147,12 +150,13 @@ class LibrarySync(
                 when (action) {
                     SyncAction.PULL, SyncAction.DELETE_LOCAL -> database.withTransaction {
                         checkAccount(userId)
-                        if (likes.find(id) != local[id]) throw SyncException("La biblioteca cambió durante la sincronización")
-                        if (action == SyncAction.DELETE_LOCAL) likes.delete(id)
+                        if (likes.find(userId, id) != local[id]) throw SyncException("La biblioteca cambió durante la sincronización")
+                        if (action == SyncAction.DELETE_LOCAL) likes.delete(userId, listOf(id))
                         else {
                             val row = remoteRows.getValue(id)
+                            if (row.track.id != id) throw SyncException("Un Me gusta contiene un identificador distinto")
                             saveTrack(row.track)
-                            likes.insert(LikedTrackEntity(id, row.likedAt))
+                            likes.insert(LikedTrackEntity(userId, id, row.likedAt))
                         }
                     }
                     else -> Unit
@@ -170,8 +174,8 @@ class LibrarySync(
         errors: MutableList<String>,
     ): Map<String, String> {
         val (local, entries) = database.withTransaction {
-            playlists.allPlaylists().associateBy { it.createdAt.toString() } to
-                playlists.allEntries().groupBy { it.playlistId }
+            playlists.allPlaylists(userId).associateBy { it.createdAt.toString() } to
+                playlists.allEntries(userId).groupBy { it.playlistId }
         }
         val localPrint = local.mapValues { (_, playlist) ->
             fingerprint(playlist.name, entries[playlist.id].orEmpty().map { it.trackId })
@@ -217,13 +221,13 @@ class LibrarySync(
                 when (action) {
                     SyncAction.PULL, SyncAction.DELETE_LOCAL -> database.withTransaction {
                         checkAccount(userId)
-                        val current = playlists.findByCreatedAt(key.toLong())
+                        val current = playlists.findByCreatedAt(userId, key.toLong())
                         val currentEntries = current?.let { playlists.entriesFor(it.id) }.orEmpty()
                         if (current != playlist || currentEntries != playlist?.let { entries[it.id] }.orEmpty()) {
                             throw SyncException("Una playlist cambió durante la sincronización")
                         }
-                        if (action == SyncAction.PULL) pullPlaylist(playlist, remoteRows.getValue(key))
-                        else playlist?.let { playlists.deletePlaylist(it.id) }
+                        if (action == SyncAction.PULL) pullPlaylist(userId, playlist, remoteRows.getValue(key))
+                        else playlist?.let { playlists.deletePlaylist(userId, it.id) }
                     }
                     else -> Unit
                 }
@@ -252,9 +256,9 @@ class LibrarySync(
             fallback
         }
 
-    private suspend fun pullPlaylist(local: PlaylistEntity?, row: CloudPlaylist) {
+    private suspend fun pullPlaylist(userId: String, local: PlaylistEntity?, row: CloudPlaylist) {
         val id = if (local == null) {
-            playlists.insertPlaylist(PlaylistEntity(name = row.name, createdAt = row.createdAt))
+            playlists.insertPlaylist(PlaylistEntity(name = row.name, createdAt = row.createdAt, ownerId = userId))
         } else {
             playlists.rename(local.id, row.name)
             playlists.clearTracks(local.id)

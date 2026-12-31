@@ -5,12 +5,15 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.beatly.app.core.data.auth.SupabaseAuth
 import com.beatly.app.core.data.local.BeatlyDatabase
+import com.beatly.app.core.data.local.LibraryAccountMigration
 import com.beatly.app.core.data.preferences.UserPreferences
 import com.beatly.app.core.data.repository.DownloadRepositoryImpl
 import com.beatly.app.core.data.repository.LikeRepositoryImpl
 import com.beatly.app.core.data.repository.PlaylistRepositoryImpl
 import com.beatly.app.core.data.session.DataStoreSessionManager
+import com.beatly.app.core.data.sync.PrefsSyncBaseStore
 import com.beatly.app.core.domain.repository.DownloadRepository
 import com.beatly.app.core.domain.repository.LikeRepository
 import com.beatly.app.core.domain.repository.PlaylistRepository
@@ -54,12 +57,15 @@ val localModule = module {
         )
     }
 
+    single { PrefsSyncBaseStore(androidContext()) }
     single {
+        val bases = get<PrefsSyncBaseStore>()
+        val auth = get<SupabaseAuth>()
         Room.databaseBuilder(
             androidContext(),
             BeatlyDatabase::class.java,
             "beatly.db",
-        ).build()
+        ).addMigrations(LibraryAccountMigration { bases.legacyOwner() ?: auth.activeUser.value }).build()
     }
     single { get<BeatlyDatabase>().trackDao() }
     single { get<BeatlyDatabase>().likedTrackDao() }
@@ -71,7 +77,7 @@ val localModule = module {
             auth = get(),
             remote = get(),
             database = get(),
-            baseStore = com.beatly.app.core.data.sync.PrefsSyncBaseStore(androidContext()),
+            baseStore = get<PrefsSyncBaseStore>(),
             scope = get(named(APP_SCOPE)),
         )
     }

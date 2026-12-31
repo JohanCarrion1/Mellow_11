@@ -4,6 +4,7 @@ import com.beatly.app.core.data.preferences.PersonalOption
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatly.app.BuildConfig
+import com.beatly.app.core.data.auth.SupabaseAuth
 import com.beatly.app.core.data.download.DownloadManager
 import com.beatly.app.core.data.preferences.UserPreferences
 import com.beatly.app.core.domain.model.AudioQuality
@@ -22,6 +23,7 @@ class SettingsViewModel(
     private val downloadRepository: DownloadRepository,
     private val downloadManager: DownloadManager,
     private val userPreferences: UserPreferences,
+    private val auth: SupabaseAuth,
 ) : ViewModel() {
 
     val options = userPreferences.personalOptions
@@ -110,7 +112,7 @@ class SettingsViewModel(
     }
 
     fun logOut() {
-        viewModelScope.launch { sessionManager.logOut() }
+        viewModelScope.launch { auth.signOut() }
     }
 
     fun clearDownloads() = downloadManager.clearAll()

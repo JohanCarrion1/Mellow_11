@@ -24,8 +24,8 @@ class TrackMenuViewModel(
 
     val downloads: StateFlow<Map<String, TrackDownloadUi>> = downloadManager.states
 
-    val likedIds: StateFlow<Set<String>> = likeRepository.observeLikedIds()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptySet())
+    val likedTracks: StateFlow<List<Track>> = likeRepository.observeLiked()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     val playlists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())

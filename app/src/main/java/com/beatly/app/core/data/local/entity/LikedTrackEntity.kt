@@ -1,12 +1,13 @@
 package com.beatly.app.core.data.local.entity
 
-import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
-import androidx.room.PrimaryKey
+import androidx.room.Index
 
 @Entity(
     tableName = "liked_tracks",
+    primaryKeys = ["ownerId", "trackId"],
+    indices = [Index("trackId")],
     foreignKeys = [
         ForeignKey(
             entity = TrackEntity::class,
@@ -17,8 +18,7 @@ import androidx.room.PrimaryKey
     ],
 )
 data class LikedTrackEntity(
-    @PrimaryKey
-    @ColumnInfo(name = "trackId")
+    val ownerId: String,
     val trackId: String,
     val likedAt: Long,
 )

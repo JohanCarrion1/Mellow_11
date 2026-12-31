@@ -43,6 +43,7 @@ import com.beatly.app.core.designsystem.component.LocalNowPlayingId
 import com.beatly.app.core.designsystem.component.LocalTrackMenu
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.model.DownloadType
+import com.beatly.app.core.domain.repository.LikedRecordings
 import com.beatly.app.core.player.PlaybackRequest
 import com.beatly.app.feature.player.presentation.TrackMenuSheet
 import com.beatly.app.feature.catalog.presentation.AlbumScreen
@@ -87,7 +88,9 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
     val artworkColorsEnabled by playerViewModel.artworkColorsEnabled.collectAsStateWithLifecycle()
     val playerColors = rememberPlayerColors(playerState.artworkUrl, artworkColorsEnabled)
-    val playerLikedIds by playerViewModel.likedIds.collectAsStateWithLifecycle()
+    val likedTracks by playerViewModel.likedTracks.collectAsStateWithLifecycle()
+    val playerLikedIds = remember(likedTracks) { likedTracks.mapTo(mutableSetOf(), Track::id) }
+    val likedRecordings = remember(likedTracks) { LikedRecordings(likedTracks) }
     val playerDownloads by playerViewModel.downloads.collectAsStateWithLifecycle()
     var searchSeed by rememberSaveable { mutableStateOf("") }
 
@@ -387,7 +390,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     onRepeatToggle = playerViewModel::toggleRepeat,
                     onSeek = playerViewModel::seekToFraction,
                     onQueueClick = { navController.navigate(BeatlyDestinations.QUEUE) },
-                    isLiked = playerState.currentTrack?.id?.let { it in playerLikedIds } == true,
+                    isLiked = playerState.currentTrack?.let { it in likedRecordings } == true,
                     downloadState = playerState.currentTrack?.id
                         ?.let { playerDownloads[it] }
                         ?: com.beatly.app.core.data.download.TrackDownloadUi.None,

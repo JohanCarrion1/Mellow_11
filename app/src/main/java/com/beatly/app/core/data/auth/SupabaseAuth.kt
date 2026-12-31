@@ -40,13 +40,19 @@ interface VerifierStore {
 /** Guarda la sesión de Supabase (tokens) para poder usar la base de datos sin volver a iniciar sesión. */
 interface TokenStore {
     fun load(): String?
-    fun save(value: String?)
+    fun loadOwner(): String?
+    fun save(value: String?, ownerId: String? = null)
 }
 
 class MemoryTokenStore : TokenStore {
     private var value: String? = null
+    private var ownerId: String? = null
     override fun load() = value
-    override fun save(value: String?) { this.value = value }
+    override fun loadOwner() = ownerId
+    override fun save(value: String?, ownerId: String?) {
+        this.value = value
+        this.ownerId = ownerId
+    }
 }
 
 @Serializable
@@ -85,7 +91,7 @@ class SupabaseAuth(
 
     private val sessionLock = Mutex()
     private val _hasSession = MutableStateFlow(readTokens() != null)
-    private val _activeUser = MutableStateFlow(readTokens()?.userId)
+    private val _activeUser = MutableStateFlow(readTokens()?.userId ?: tokens.loadOwner())
     val activeUser: StateFlow<String?> = _activeUser.asStateFlow()
 
     /** True cuando hay una sesión de Supabase guardada (iniciaste con Google en esta versión). */
@@ -108,10 +114,15 @@ class SupabaseAuth(
     private fun readTokens(): SessionTokens? =
         tokens.load()?.let { runCatching { json.decodeFromString<SessionTokens>(it) }.getOrNull() }
 
-    private fun storeTokens(value: SessionTokens?) {
-        tokens.save(value?.let { json.encodeToString(it) })
+    private fun storeTokens(value: SessionTokens?, ownerId: String? = value?.userId) {
+        tokens.save(value?.let { json.encodeToString(it) }, ownerId)
         _hasSession.value = value != null
-        _activeUser.value = value?.userId
+        _activeUser.value = ownerId
+    }
+
+    suspend fun signOut() = sessionLock.withLock {
+        storeTokens(null)
+        sessionManager.logOut()
     }
 
     /**
@@ -123,8 +134,9 @@ class SupabaseAuth(
         if (expectedUserId != null && current.userId != expectedUserId) return null
         if (!forceRefresh && current.expiresAtMs - 60_000 > clock()) return current.accessToken
         try {
-            withContext(Dispatchers.IO) { refresh(current) }?.also { storeTokens(it) }?.accessToken
-                ?: run { storeTokens(null); null }
+            withContext(Dispatchers.IO) { refresh(current) }?.takeIf { it.userId == current.userId }
+                ?.also { storeTokens(it) }?.accessToken
+                ?: run { storeTokens(null, current.userId); null }
         } catch (offline: java.io.IOException) {
             if (expectedUserId != null) throw offline
             null
