@@ -15,6 +15,7 @@ import com.beatly.app.core.data.preferences.RecentTrack
 import com.beatly.app.core.data.preferences.UserPreferences
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.util.ArtistFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,11 +46,17 @@ class PlayerConnection(
 
     private var controller: MediaController? = null
     private var positionJob: Job? = null
+    private var sessionRestoreJob: Job? = null
     private var connecting = false
-    private var pendingAction: ((MediaController) -> Unit)? = null
+    private var pendingAction: PendingAction? = null
     private var savedQueue: PersistedQueue? = null
     private var autoplay = true
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private data class PendingAction(
+        val replacesQueue: Boolean,
+        val run: (MediaController) -> Unit,
+    )
 
     init {
         scope.launch {
@@ -97,23 +104,35 @@ class PlayerConnection(
 
         future.addListener(
             {
-                connecting = false
                 try {
                     val mediaController = future.get()
                     if (controller != null) {
                         mediaController.release()
+                        connecting = false
                         return@addListener
                     }
                     controller = mediaController
                     mediaController.addListener(listener)
                     syncState(mediaController)
                     startPositionUpdates()
-                    restorePersistedSession(mediaController)
-
-                    val pending = pendingAction
-                    pendingAction = null
-                    pending?.invoke(mediaController)
+                    sessionRestoreJob = scope.launch {
+                        try {
+                            restorePersistedSession(mediaController)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Log.w(TAG, "No se pudo recuperar la sesión de reproducción", error)
+                        } finally {
+                            if (controller === mediaController) {
+                                connecting = false
+                                val pending = pendingAction
+                                pendingAction = null
+                                pending?.run?.invoke(mediaController)
+                            }
+                        }
+                    }
                 } catch (error: Throwable) {
+                    connecting = false
                     Log.e(TAG, "No se pudo conectar con el reproductor", error)
                     // The queued action stays pending so the next play/queue call retries connect().
                 }
@@ -123,31 +142,41 @@ class PlayerConnection(
     }
 
     /**
-     * Runs [action] as soon as a [MediaController] is available. If the service is not connected yet
-     * (or a previous connection attempt failed), the action is stored and executed after connecting,
+     * Runs [action] after the controller has loaded its playback preferences. A tap that replaces
+     * the queue takes precedence over restoring yesterday's session,
      * so playback started from a tap is never silently dropped.
      */
-    private fun withController(action: (MediaController) -> Unit) {
+    private fun withController(replacesQueue: Boolean = false, action: (MediaController) -> Unit) {
         val mediaController = controller
-        if (mediaController != null) {
+        if (mediaController != null && !connecting) {
             action(mediaController)
             return
         }
-        pendingAction = { action(it) }
+        pendingAction = PendingAction(replacesQueue, action)
         connect()
     }
 
     fun playTrack(track: Track, queue: List<Track> = listOf(track), origin: PlaySource? = null) {
         val source = if (queue.any { it.id == track.id }) queue else listOf(track) + queue
-        withController { mediaController ->
+        withController(replacesQueue = true) { mediaController ->
             setQueueInternal(mediaController, source, source.indexOfFirst { it.id == track.id }, origin)
         }
     }
 
     fun setQueue(tracks: List<Track>, startIndex: Int = 0, origin: PlaySource? = null) {
         if (tracks.isEmpty()) return
-        withController { mediaController ->
+        withController(replacesQueue = true) { mediaController ->
             setQueueInternal(mediaController, tracks, startIndex, origin)
+        }
+    }
+
+    fun shuffleQueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val startIndex = tracks.indices.random()
+        withController(replacesQueue = true) { mediaController ->
+            mediaController.shuffleModeEnabled = true
+            scope.launch { userPreferences.setShuffle(true) }
+            setQueueInternal(mediaController, tracks, startIndex)
         }
     }
 
@@ -181,7 +210,7 @@ class PlayerConnection(
     fun startRadio(track: Track) {
         autoplay = true
         scope.launch { userPreferences.setAutoplay(true) }
-        withController { mediaController ->
+        withController(replacesQueue = true) { mediaController ->
             if (mediaController.repeatMode != Player.REPEAT_MODE_OFF) {
                 mediaController.repeatMode = Player.REPEAT_MODE_OFF
                 scope.launch { userPreferences.setRepeat(Player.REPEAT_MODE_OFF) }
@@ -338,9 +367,13 @@ class PlayerConnection(
     fun release() {
         positionJob?.cancel()
         positionJob = null
-        controller?.removeListener(listener)
-        controller?.release()
+        val mediaController = controller
         controller = null
+        sessionRestoreJob?.cancel()
+        sessionRestoreJob = null
+        if (mediaController != null) connecting = false
+        mediaController?.removeListener(listener)
+        mediaController?.release()
     }
 
     private fun startPositionUpdates() {
@@ -361,15 +394,14 @@ class PlayerConnection(
         }
     }
 
-    private fun restorePersistedSession(mediaController: MediaController) {
-        scope.launch {
-            val shuffle = userPreferences.shuffleEnabled.first()
-            val repeat = userPreferences.repeatMode.first()
-            mediaController.shuffleModeEnabled = shuffle
-            mediaController.repeatMode = repeat
-            mediaController.setPlaybackSpeed(userPreferences.playbackSpeed.first().coerceIn(0.5f, 2f))
-            restorePersistedQueue(mediaController)
-        }
+    private suspend fun restorePersistedSession(mediaController: MediaController) {
+        val shuffle = userPreferences.shuffleEnabled.first()
+        val repeat = userPreferences.repeatMode.first()
+        val speed = userPreferences.playbackSpeed.first().coerceIn(0.5f, 2f)
+        mediaController.shuffleModeEnabled = shuffle
+        mediaController.repeatMode = repeat
+        mediaController.setPlaybackSpeed(speed)
+        restorePersistedQueue(mediaController)
     }
 
     private fun syncState(player: Player) {
@@ -469,9 +501,9 @@ class PlayerConnection(
     }
 
     private suspend fun restorePersistedQueue(mediaController: MediaController) {
-        if (mediaController.mediaItemCount > 0) return
+        if (mediaController.mediaItemCount > 0 || pendingAction?.replacesQueue == true) return
         val raw = userPreferences.lastQueue.first()
-        if (raw.isNullOrBlank()) return
+        if (raw.isNullOrBlank() || pendingAction?.replacesQueue == true) return
         val persisted = runCatching { json.decodeFromString(PersistedQueue.serializer(), raw) }.getOrNull() ?: return
         if (persisted.items.isEmpty() || mediaController.mediaItemCount > 0) return
 
@@ -499,6 +531,7 @@ class PlayerConnection(
             }
         }
         savedQueue = persisted
+        registerTracks(queue)
         mediaController.setMediaItems(items, startIndex, persisted.positionMs.coerceAtLeast(0L))
         mediaController.pause()
         mediaController.prepare()

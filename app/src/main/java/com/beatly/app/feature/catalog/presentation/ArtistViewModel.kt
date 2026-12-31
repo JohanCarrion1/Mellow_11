@@ -96,7 +96,7 @@ class ArtistViewModel(
     }
 
     /** Botón "Aleatorio": toda la discografía en orden al azar. */
-    fun shuffleAll(queue: List<Track>) = playerConnection.setQueue(queue.shuffled())
+    fun shuffleAll(queue: List<Track>) = playerConnection.shuffleQueue(queue)
 
     private companion object {
         const val MAX_VIDEOS = 10

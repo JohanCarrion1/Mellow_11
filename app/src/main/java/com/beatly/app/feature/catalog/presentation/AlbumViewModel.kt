@@ -65,5 +65,5 @@ class AlbumViewModel(
         if (tracks.isNotEmpty()) playerConnection.setQueue(tracks, 0)
     }
 
-    fun shuffle() = playerConnection.setQueue(_uiState.value.tracks.shuffled())
+    fun shuffle() = playerConnection.shuffleQueue(_uiState.value.tracks)
 }

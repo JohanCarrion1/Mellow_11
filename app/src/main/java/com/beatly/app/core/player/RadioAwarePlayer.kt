@@ -49,13 +49,16 @@ internal class RadioAwarePlayer(
         }
 
         player.setMediaItems(items, startIndex, startPositionMs)
+        if (items.isEmpty()) return
+        val current = player.currentMediaItemIndex
         if (restored != null && saved != null) {
             updateShuffleOrder(restored)
             visited.clear()
-            val current = player.currentMediaItemIndex
             saved.takeWhile { it != current }.forEach { visited.add(items[it].mediaId) }
-            player.currentMediaItem?.let { visited.add(it.mediaId) }
+        } else if (player.shuffleModeEnabled) {
+            updateShuffleOrder(PlaybackShuffleOrder.startAt(items.size, current))
         }
+        items.getOrNull(current)?.let { visited.add(it.mediaId) }
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {

@@ -329,7 +329,7 @@ class SearchViewModel(
     /** Igual que el botón "Aleatorio" de YouTube Music: arranca en una canción al azar. */
     fun shuffleArtist() {
         val queue = _uiState.value.heroSongs.ifEmpty { _uiState.value.tracks }
-        playerConnection.setQueue(queue.shuffled())
+        playerConnection.shuffleQueue(queue)
     }
 
     private companion object {

@@ -326,7 +326,7 @@ private fun LibraryCollectionDetail(
                 tracks = tracks,
                 searching = search.isNotEmpty(),
                 onPlay = { viewModel.play(tracks, tracks.first()) },
-                onShuffle = { tracks.shuffled().let { viewModel.play(it, it.first()) } },
+                onShuffle = { viewModel.shuffle(tracks) },
                 downloadAction = if (collection.kind == LibraryKind.FAVORITES) {
                     { FavoritesDownloadAction(collection.tracks, viewModel) }
                 } else null,

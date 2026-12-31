@@ -88,7 +88,7 @@ class PlaylistDetailViewModel(
 
     fun playAll() = playerConnection.setQueue(tracks.value)
 
-    fun shuffle() = playerConnection.setQueue(tracks.value.shuffled())
+    fun shuffle() = playerConnection.shuffleQueue(tracks.value)
 
     fun removeTrack(trackId: String) {
         val id = playlistId.value ?: return

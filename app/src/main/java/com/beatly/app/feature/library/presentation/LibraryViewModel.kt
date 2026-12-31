@@ -130,6 +130,8 @@ class LibraryViewModel(
         playerConnection.setQueue(collection, index)
     }
 
+    fun shuffle(collection: List<Track>) = playerConnection.shuffleQueue(collection)
+
     fun unlike(track: Track) {
         viewModelScope.launch { likeRepository.toggleLike(track) }
     }
