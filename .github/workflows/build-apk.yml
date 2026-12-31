@@ -86,14 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: |
-          release_tag="v$BEATLY_VERSION"
-          if ! gh release view "$release_tag" >/dev/null 2>&1; then
-            gh release create "$release_tag" --target "$GITHUB_SHA" --prerelease \
-              --title "Mellow $BEATLY_VERSION" --notes "Mellow para Android, Windows y Linux. Código fuente y licencia en https://github.com/$GITHUB_REPOSITORY/tree/$release_tag." \
-              || gh release view "$release_tag" >/dev/null
-          fi
-          gh release upload "$release_tag" "dist-apk/Mellow-$BEATLY_VERSION.apk" dist-apk/SHA256SUMS.txt --clobber
+        run: bash ci/publish-release.sh "$BEATLY_VERSION" "dist-apk/Mellow-$BEATLY_VERSION.apk" dist-apk/SHA256SUMS.txt
 
   desktop:
     name: Verificar y compilar Mellow para ${{ matrix.platform }}
@@ -163,14 +156,7 @@ jobs:
         if: (github.event_name != 'workflow_dispatch' || !inputs.artifact_only) && (steps.desktop-artifact.outcome == 'failure' || (github.event_name == 'workflow_dispatch' && inputs.direct_download))
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          release_tag="v$BEATLY_VERSION"
-          if ! gh release view "$release_tag" >/dev/null 2>&1; then
-            gh release create "$release_tag" --target "$GITHUB_SHA" --prerelease \
-              --title "Mellow $BEATLY_VERSION" --notes "Mellow para Android, Windows y Linux. Código fuente y licencia en https://github.com/$GITHUB_REPOSITORY/tree/$release_tag." \
-              || gh release view "$release_tag" >/dev/null
-          fi
-          gh release upload "$release_tag" dist-desktop/* --clobber
+        run: bash ci/publish-release.sh "$BEATLY_VERSION" dist-desktop/*
 
   private-apk:
     name: Compilar Mellow con firma privada
