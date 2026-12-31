@@ -1,4 +1,4 @@
-name: Mellow - APK verificado
+name: Mellow - Android, Windows y Linux
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       direct_download:
-        description: 'Publicar también el APK directo para celulares (sin ZIP)'
+        description: 'Publicar instaladores directos en GitHub Releases'
         required: false
         default: false
         type: boolean
@@ -90,9 +90,86 @@ jobs:
           release_tag="v$BEATLY_VERSION"
           if ! gh release view "$release_tag" >/dev/null 2>&1; then
             gh release create "$release_tag" --target "$GITHUB_SHA" --prerelease \
-              --title "Mellow $BEATLY_VERSION" --notes "APK completo de Mellow $BEATLY_VERSION. Código fuente y licencia en https://github.com/$GITHUB_REPOSITORY/tree/$release_tag."
+              --title "Mellow $BEATLY_VERSION" --notes "Mellow para Android, Windows y Linux. Código fuente y licencia en https://github.com/$GITHUB_REPOSITORY/tree/$release_tag." \
+              || gh release view "$release_tag" >/dev/null
           fi
           gh release upload "$release_tag" "dist-apk/Mellow-$BEATLY_VERSION.apk" dist-apk/SHA256SUMS.txt --clobber
+
+  desktop:
+    name: Verificar y compilar Mellow para ${{ matrix.platform }}
+    if: github.event_name != 'workflow_dispatch' || !inputs.private_signing
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            runner: windows-2025
+            target: windows
+            extension: exe
+          - platform: Linux
+            runner: ubuntu-24.04
+            target: linux
+            extension: AppImage
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Verificar versión común
+        run: |
+          node -e "const v = require('node:fs').readFileSync('version.properties','utf8').match(/^versionName=(.+)$/m)[1].trim(); if (v !== require('./desktop/package.json').version) process.exit(1); require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'BEATLY_VERSION=' + v + '\n')"
+      - name: Instalar, probar y empaquetar
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run dist:${{ matrix.target }}
+      - name: Probar el reproductor empaquetado
+        working-directory: desktop
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a node test/smoke.cjs
+          else
+            node test/smoke.cjs
+          fi
+      - name: Preparar instalador y suma de verificación
+        run: |
+          shopt -s nullglob
+          installers=(desktop/dist/*.${{ matrix.extension }})
+          test "${#installers[@]}" -eq 1
+          mkdir -p dist-desktop
+          cp "${installers[0]}" dist-desktop/
+          cd dist-desktop
+          sha256sum *.${{ matrix.extension }} > SHA256SUMS-${{ matrix.platform }}.txt
+      - name: Instalador descargable
+        id: desktop-artifact
+        if: github.event_name != 'pull_request'
+        continue-on-error: ${{ github.event_name != 'workflow_dispatch' || !inputs.artifact_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mellow-${{ env.BEATLY_VERSION }}-${{ matrix.platform }}-x64
+          path: dist-desktop/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publicar instalador directo
+        if: (github.event_name != 'workflow_dispatch' || !inputs.artifact_only) && (steps.desktop-artifact.outcome == 'failure' || (github.event_name == 'workflow_dispatch' && inputs.direct_download))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_tag="v$BEATLY_VERSION"
+          if ! gh release view "$release_tag" >/dev/null 2>&1; then
+            gh release create "$release_tag" --target "$GITHUB_SHA" --prerelease \
+              --title "Mellow $BEATLY_VERSION" --notes "Mellow para Android, Windows y Linux. Código fuente y licencia en https://github.com/$GITHUB_REPOSITORY/tree/$release_tag." \
+              || gh release view "$release_tag" >/dev/null
+          fi
+          gh release upload "$release_tag" dist-desktop/* --clobber
 
   private-apk:
     name: Compilar Mellow con firma privada
