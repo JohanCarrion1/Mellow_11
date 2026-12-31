@@ -14,6 +14,9 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import com.beatly.app.core.common.NetworkConstants
+import com.beatly.app.core.data.local.dao.PlaybackSourceDao
+import com.beatly.app.core.data.local.entity.PlaybackSourceEntity
+import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.repository.MusicRepository
 import kotlinx.coroutines.Dispatchers
@@ -31,18 +34,23 @@ class NoAudioException(message: String) : IOException(message)
 
 /** One process-wide cache. Stable song keys survive signed URL expiry and app restarts. */
 @androidx.annotation.OptIn(UnstableApi::class)
-class AudioCache(context: Context, private val repository: MusicRepository) {
+class AudioCache(
+    context: Context,
+    private val repository: MusicRepository,
+    private val playbackSources: PlaybackSourceDao? = null,
+) {
     private val requests = ConcurrentHashMap<String, Track>()
     private val manualTransfers = ConcurrentHashMap.newKeySet<String>()
     private val prefetchWriters = ConcurrentHashMap<String, CacheWriter>()
     private val playbackOverrides = ConcurrentHashMap<String, Track>()
     private val downloadUrls = ConcurrentHashMap<String, String>()
     private val downloadOverrides = ConcurrentHashMap<String, Track>()
+    private val sourceCandidates = ConcurrentHashMap<String, PlaybackSourceRef>()
     val resolvedUrls = ConcurrentHashMap<String, String>()
     val resolvedArtworkUrls = ConcurrentHashMap<String, String>()
     private val cache = SimpleCache(
         File(context.noBackupFilesDir, "listening-audio"),
-        LeastRecentlyUsedCacheEvictor(1024L * 1024 * 1024),
+        LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
         StandaloneDatabaseProvider(context),
     )
     private val http = DefaultHttpDataSource.Factory()
@@ -51,9 +59,10 @@ class AudioCache(context: Context, private val repository: MusicRepository) {
         .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
         .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
     private val upstream = upstreamFactory(context, playback = true)
+    private val prefetchUpstream = upstreamFactory(context, playback = true, trackPlaybackSource = false)
     private val downloadUpstream = upstreamFactory(context, playback = false)
 
-    private fun upstreamFactory(context: Context, playback: Boolean) =
+    private fun upstreamFactory(context: Context, playback: Boolean, trackPlaybackSource: Boolean = playback) =
         ResolvingDataSource.Factory(DefaultDataSource.Factory(context, http)) { spec ->
             val track = PlaybackRequest.decode(spec.uri.toString()) ?: spec.key?.let { requests[it] }
             if (track == null) spec else {
@@ -63,13 +72,25 @@ class AudioCache(context: Context, private val repository: MusicRepository) {
                     throw NoAudioException("No se encontró audio completo para ${track.title}")
                 }
                 val uri = playable.localUri ?: playable.audioUrl
-                if (playback) resolvedUrls[track.id] = uri else downloadUrls[track.id] = uri
+                if (trackPlaybackSource) {
+                    resolvedUrls[track.id] = uri
+                    val source = playable.resolvedSource
+                    if (playable.localUri == null && source != null) sourceCandidates[track.id] = source
+                    else sourceCandidates.remove(track.id)
+                } else if (!playback) downloadUrls[track.id] = uri
                 playable.artworkUrl?.takeIf { it.isNotBlank() }?.let { resolvedArtworkUrls[track.id] = it }
                 spec.withUri(uri.toUri())
             }
         }
 
     fun useForPlayback(track: Track) { playbackOverrides[track.id] = track }
+
+    fun forgetSourceCandidate(trackId: String) { sourceCandidates.remove(trackId) }
+
+    suspend fun confirmSource(trackId: String) {
+        val source = sourceCandidates.remove(trackId) ?: return
+        playbackSources?.remember(PlaybackSourceEntity(trackId, source.source, source.id, System.currentTimeMillis()))
+    }
 
     fun clearPlaybackOverrides() { playbackOverrides.clear() }
     // Cache is outside resolution: cached bytes never need a network lookup.
@@ -78,14 +99,15 @@ class AudioCache(context: Context, private val repository: MusicRepository) {
 
     private val prefetchFactory = cacheFactory(
         CacheDataSource.FLAG_BLOCK_ON_CACHE or CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,
+        prefetchUpstream,
     )
     // An export can read a complete cached file or make its own request. It never waits on a
     // write held by the player, and a partial cache cannot mix bytes from different encodings.
     private val readCache = CacheDataSource.Factory().setCache(cache).setCacheWriteDataSinkFactory(null)
 
-    private fun cacheFactory(flags: Int): CacheDataSource.Factory = CacheDataSource.Factory()
+    private fun cacheFactory(flags: Int, upstreamFactory: DataSource.Factory = upstream): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(upstream)
+        .setUpstreamDataSourceFactory(upstreamFactory)
         .setCacheKeyFactory { spec ->
             val track = PlaybackRequest.decode(spec.uri.toString())
             if (track != null) requests[track.id] = track
@@ -106,6 +128,14 @@ class AudioCache(context: Context, private val repository: MusicRepository) {
         val length = androidx.media3.datasource.cache.ContentMetadata
             .getContentLength(cache.getContentMetadata(trackId))
         return length > 0 && cache.isCached(trackId, 0, length)
+    }
+
+    suspend fun storageBytes(): Long = withContext(Dispatchers.IO) { cache.cacheSpace }
+
+    suspend fun clearUnused(playingId: String?) = withContext(Dispatchers.IO) {
+        for (key in cache.keys) {
+            if (key != playingId && key !in manualTransfers && !prefetchWriters.containsKey(key)) cache.removeResource(key)
+        }
     }
 
     suspend fun invalidate(trackId: String) = withContext(Dispatchers.IO) { cache.removeResource(trackId) }
@@ -210,4 +240,8 @@ class AudioCache(context: Context, private val repository: MusicRepository) {
 
     private fun DataSource.header(name: String): String? =
         responseHeaders.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+
+    private companion object {
+        const val MAX_CACHE_BYTES = 192L * 1024 * 1024
+    }
 }

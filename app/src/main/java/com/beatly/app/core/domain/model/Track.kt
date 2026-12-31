@@ -102,6 +102,10 @@ data class Track(
     val artistId: String? = null,
     val albumId: String? = null,
     val creditedArtistIds: Set<String> = emptySet(),
+    @kotlinx.serialization.Transient val resolvedSource: PlaybackSourceRef? = null,
 ) {
     val coverUrl: String? get() = artworkUrl
 }
+
+/** Stable catalogue reference for an audio rendition. */
+data class PlaybackSourceRef(val source: TrackSource, val id: String)

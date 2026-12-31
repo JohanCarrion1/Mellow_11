@@ -202,6 +202,7 @@ val networkModule = module {
             get(named("jamendoSource")),
         )
         MusicRepositoryImpl(
+            playbackSources = get<com.beatly.app.core.data.local.BeatlyDatabase>().playbackSourceDao(),
             verifier = get<AudioStreamVerifier>(),
             downloads = get(),
             sources = sources,

@@ -22,7 +22,7 @@ val appModule = module {
     viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { LibraryViewModel(get(), get(), get(), get(), get(), get(), get(), androidContext()) }
     viewModel { PlaylistDetailViewModel(get(), get(), get(), androidContext()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProfileViewModel(get(), get(), get(), get(), get()) }
     viewModel { ArtistViewModel(get(), get(), get()) }
     viewModel { AlbumViewModel(get(), get()) }

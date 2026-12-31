@@ -32,6 +32,7 @@ class JioSaavnSource(
 ) {
 
     private data class JioSong(
+        val id: String?,
         val title: String,
         val artist: String,
         val duration: Int?,
@@ -60,6 +61,7 @@ class JioSaavnSource(
         for (song in ranked) {
             val url = decryptMediaUrl(song.encryptedMediaUrl) ?: continue
             val candidate = track.copy(
+                id = song.id?.let { "jiosaavn:$it" } ?: track.id,
                 title = song.title,
                 artist = song.artist,
                 audioUrl = url,
@@ -101,6 +103,7 @@ class JioSaavnSource(
             val title = cleanTitle((obj["title"] as? JsonPrimitive)?.content)
             if (title.isBlank()) return@mapNotNull null
             JioSong(
+                id = (obj["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
                 title = title,
                 artist = extractArtist(more),
                 duration = (more["duration"] as? JsonPrimitive)?.content?.trim()?.toIntOrNull(),

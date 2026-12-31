@@ -3,6 +3,7 @@ package com.beatly.app.feature.settings.presentation
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -330,9 +332,12 @@ private fun SettingsPlayback(viewModel: SettingsViewModel, player: PlayerViewMod
 @Composable
 private fun SettingsDownloads(downloaded: Int, viewModel: SettingsViewModel, onOpenDownloads: () -> Unit) {
     val mode by viewModel.automaticDownload.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showMode by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var confirmCache by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(downloaded) { viewModel.refreshStorage() }
     val requestStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.setAutomaticDownload(AutomaticDownload.LOCAL)
         else Toast.makeText(context, "Permite el acceso a Música para guardar MP3.", Toast.LENGTH_LONG).show()
@@ -348,9 +353,15 @@ private fun SettingsDownloads(downloaded: Int, viewModel: SettingsViewModel, onO
         )
         SettingsDivider()
         SettingsAction(
-            "Borrar descargas", Icons.Outlined.DeleteOutline, onClick = { confirmClear = true },
-            subtitle = "Libera espacio en el teléfono",
-            enabled = downloaded > 0, tint = MaterialTheme.colorScheme.error,
+            "Vaciar caché de audio", Icons.Outlined.DeleteOutline, onClick = { confirmCache = true },
+            subtitle = storage?.let { Formatter.formatFileSize(context, it.cacheBytes) },
+            enabled = (storage?.cacheBytes ?: 0) > 0,
+        )
+        SettingsDivider()
+        SettingsAction(
+            "Borrar descargas de Mellow", Icons.Outlined.DeleteOutline, onClick = { confirmClear = true },
+            subtitle = storage?.let { Formatter.formatFileSize(context, it.downloadsBytes) },
+            enabled = (storage?.downloadsBytes ?: 0) > 0, tint = MaterialTheme.colorScheme.error,
         )
     }
 
@@ -364,7 +375,7 @@ private fun SettingsDownloads(downloaded: Int, viewModel: SettingsViewModel, onO
             description = { option ->
                 when (option) {
                     AutomaticDownload.OFF -> "Las descargas se inician manualmente."
-                    AutomaticDownload.INTERNAL -> "Guarda en Mellow las canciones que ya están completas en la caché."
+                    AutomaticDownload.INTERNAL -> "Las canciones recientes quedan en la caché de Mellow. Usa Descargar para conservar una copia."
                     AutomaticDownload.LOCAL -> "Guarda como MP3 las canciones que ya están completas en la caché."
                 }
             },
@@ -381,11 +392,20 @@ private fun SettingsDownloads(downloaded: Int, viewModel: SettingsViewModel, onO
             onDismiss = { showMode = false },
         )
     }
+    if (confirmCache) {
+        ConfirmActionDialog(
+            title = "¿Vaciar la caché de audio?",
+            icon = Icons.Outlined.DeleteOutline,
+            description = "Las canciones recientes se cargarán de nuevo al reproducirlas.",
+            action = "Vaciar caché",
+            onDismiss = { confirmCache = false },
+        ) { viewModel.clearAudioCache() }
+    }
     if (confirmClear) {
         ConfirmActionDialog(
             title = "¿Borrar las descargas?",
             icon = Icons.Outlined.DeleteOutline,
-            description = "Se eliminarán tus copias sin conexión, incluidos los MP3 exportados desde Mellow.",
+            description = "Se eliminarán las copias guardadas dentro de Mellow. Los MP3 exportados seguirán en Música.",
             action = "Borrar descargas",
             onDismiss = { confirmClear = false },
         ) { viewModel.clearDownloads() }

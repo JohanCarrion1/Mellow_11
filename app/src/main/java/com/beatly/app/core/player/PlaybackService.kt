@@ -1,6 +1,7 @@
 package com.beatly.app.core.player
 
 import com.beatly.app.core.domain.repository.LikedRecordings
+import com.beatly.app.core.domain.model.AutomaticDownload
 
 import android.app.PendingIntent
 import android.content.Intent
@@ -63,6 +64,7 @@ class PlaybackService : MediaSessionService() {
     private var coverJob: Job? = null
     private val resolvedUrls get() = audioCache.resolvedUrls
     private var cacheJob: Job? = null
+    private var sourceConfirmationJob: Job? = null
     private val failedUrls = mutableSetOf<String>()
     private val retryCounts = ConcurrentHashMap<String, Int>()
     private var refreshJob: Job? = null
@@ -158,6 +160,8 @@ class PlaybackService : MediaSessionService() {
                 failedUrls.clear()
                 cacheJob?.cancel()
                 cacheJob = null
+                sourceConfirmationJob?.cancel()
+                if (player.isPlaying) confirmSourceAfterPlayback(player)
                 if (player.isPlaying) cacheCurrentTrack(player)
             }
 
@@ -165,14 +169,17 @@ class PlaybackService : MediaSessionService() {
                 if (isPlaying) {
                     if (coverJob?.isActive != true) updateArtwork(player)
                     cacheCurrentTrack(player)
+                    confirmSourceAfterPlayback(player)
                 } else {
                     cacheJob?.cancel()
                     cacheJob = null
+                    sourceConfirmationJob?.cancel()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 val item = player.currentMediaItem ?: return
+                audioCache.forgetSourceCandidate(item.mediaId)
                 val known = registry[item.mediaId]
                     ?: item.localConfiguration?.uri?.toString()?.let(PlaybackRequest::decode)
                 val title = known?.title ?: item.mediaMetadata.title?.toString().orEmpty()
@@ -260,6 +267,24 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun confirmSourceAfterPlayback(player: Player) {
+        val trackId = player.currentMediaItem?.mediaId ?: return
+        val start = player.currentPosition
+        sourceConfirmationJob?.cancel()
+        sourceConfirmationJob = scope.launch {
+            delay(1_500)
+            if (player.isPlaying && player.currentMediaItem?.mediaId == trackId && player.currentPosition > start) {
+                try {
+                    audioCache.confirmSource(trackId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w("BeatlyCache", "No se pudo recordar la fuente", error)
+                }
+            }
+        }
+    }
+
     private fun cacheCurrentTrack(player: Player) {
         val track = currentTrack(player) ?: return
         if (cacheJob?.isActive == true) return
@@ -271,12 +296,12 @@ class PlaybackService : MediaSessionService() {
                     var prefetched = false
                     while (player.isPlaying && player.currentMediaItem?.mediaId == track.id) {
                         if (audioCache.isCached(track.id) || !track.localUri.isNullOrBlank()) {
-                            mode.type?.let { downloads.saveFromPlayback(track, it) }
+                            if (mode == AutomaticDownload.LOCAL) downloads.exportFromPlayback(track)
                             return@collectLatest
                         }
 
                         val canPrefetch = prefetchEnabled && network?.isActiveNetworkMetered == false
-                        if ((!canPrefetch || prefetched) && mode.type == null) return@collectLatest
+                        if ((!canPrefetch || prefetched) && mode != AutomaticDownload.LOCAL) return@collectLatest
                         val remaining = (player.duration - player.currentPosition).coerceAtLeast(0L)
                         val buffered = player.bufferedPosition - player.currentPosition
                         if (canPrefetch && !prefetched && remaining > 0L && buffered >= minOf(remaining, 15_000L)) {

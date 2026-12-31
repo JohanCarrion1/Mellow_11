@@ -1,6 +1,7 @@
 package com.beatly.app.core.data.repository
 
 import com.beatly.app.core.data.connectivity.AudioStreamVerifier
+import com.beatly.app.core.data.local.dao.PlaybackSourceDao
 import com.beatly.app.core.data.source.ArchiveSource
 import com.beatly.app.core.data.source.AudiusSource
 import com.beatly.app.core.data.source.InvidiousSource
@@ -9,6 +10,7 @@ import com.beatly.app.core.data.source.NewPipeSource
 import com.beatly.app.core.data.source.PipedSource
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.model.TrackSource
+import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.repository.MusicRepository
 import com.beatly.app.core.domain.source.SearchSource
 import com.beatly.app.core.domain.source.YouTubeVideoResolver
@@ -41,6 +43,7 @@ class MusicRepositoryImpl(
     private val memory: StreamMemory? = null,
     private val canReadLocalAudio: suspend (String) -> Boolean = { true },
     private val preferLowDownloadBitrate: suspend () -> Boolean = { false },
+    private val playbackSources: PlaybackSourceDao? = null,
 ) : MusicRepository {
     private data class CachedStream(val track: Track, val expiresAt: Long)
     private class StreamCheck {
@@ -133,8 +136,9 @@ class MusicRepositoryImpl(
             memory.remove(renditionKey)
         }
         if (!forceRefresh && !preferLowBitrate && !track.previewOnly && track.audioUrl.isNotBlank() && track.audioUrl !in excludedAudioUrls && verifier.isPlayable(track)) {
-            streams[renditionKey] = CachedStream(track, System.currentTimeMillis() + 5 * 60_000L)
-            return track
+            val playable = track.copy(resolvedSource = PlaybackSourceRef(track.source, track.id))
+            streams[renditionKey] = CachedStream(playable, System.currentTimeMillis() + 5 * 60_000L)
+            return playable
         }
         val verifiedUrls = ConcurrentHashMap<String, StreamCheck>()
         val verify: suspend (Track) -> Boolean = verify@{ candidate ->
@@ -158,6 +162,16 @@ class MusicRepositoryImpl(
             )
         }
         val direct = buildList<suspend () -> Track?> {
+            if (!forceRefresh && track.source != TrackSource.INVIDIOUS) {
+                val remembered = networkResult { playbackSources?.find(track.id) }
+                if (remembered?.source == TrackSource.INVIDIOUS && remembered.sourceId.startsWith("invidious:")) {
+                    val id = remembered.sourceId.removePrefix("invidious:")
+                    addAll(videoLookups(id, preferLowBitrate, verify))
+                }
+                if (remembered?.source == TrackSource.ARCHIVE && remembered.sourceId.startsWith("archive:")) {
+                    archive?.let { source -> add { source.resolveById(remembered.sourceId.removePrefix("archive:")) } }
+                }
+            }
             if (track.source == TrackSource.INVIDIOUS && track.id.startsWith("invidious:")) {
                 val id = track.id.removePrefix("invidious:")
                 addAll(videoLookups(id, preferLowBitrate, verify))
@@ -215,7 +229,7 @@ class MusicRepositoryImpl(
             resolver.resolve(track, direct, search, excludedAudioUrls, backup, lastResort)
         }
             ?: return track.copy(audioUrl = "", previewOnly = false)
-        // Signed media URLs are transient. Persist catalogue descriptors, not these URLs.
+        // The short-lived URL cache is separate from the confirmed catalogue reference.
         streams[renditionKey] = CachedStream(playable, System.currentTimeMillis() + 30 * 60_000L)
         memory?.put(renditionKey, playable.audioUrl)
         return playable

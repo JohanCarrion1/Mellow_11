@@ -1,5 +1,6 @@
 package com.beatly.app.core.domain.util
 
+import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.model.Track
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -97,7 +98,13 @@ class PlayableResolver(
             var remaining = providers.size
             while (winner == null && remaining-- > 0) winner = results.receive()
             // Preserve the selected catalogue identity for display and downloads.
-            winner?.let { wanted.copy(audioUrl = it.audioUrl, previewOnly = false) }
+            winner?.let {
+                wanted.copy(
+                    audioUrl = it.audioUrl,
+                    previewOnly = false,
+                    resolvedSource = it.resolvedSource ?: PlaybackSourceRef(it.source, it.id),
+                )
+            }
         } finally {
             jobs.forEach { it.cancel() }
             results.cancel()

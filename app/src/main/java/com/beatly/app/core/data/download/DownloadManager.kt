@@ -78,12 +78,11 @@ class DownloadManager internal constructor(
         enqueue(track, type)
     }
 
-    fun saveFromPlayback(track: Track, type: DownloadType) {
-        if (type == DownloadType.INTERNAL && track.id in completedIds.value) return
-        if (type == DownloadType.LOCAL && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+    fun exportFromPlayback(track: Track) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
-        enqueue(track, type, automatic = true)
+        enqueue(track, DownloadType.LOCAL, automatic = true)
     }
 
     fun downloadPlaylist(playlistId: Long, tracks: List<Track>) {
@@ -216,8 +215,12 @@ class DownloadManager internal constructor(
         }
     }
 
-    fun clearAll() {
-        scope.launch {
+    suspend fun internalStorageBytes(): Long = withContext(Dispatchers.IO) {
+        File(context.filesDir, INTERNAL_DIR).listFiles().orEmpty().sumOf(File::length)
+    }
+
+    suspend fun clearInternal() {
+        withContext(Dispatchers.IO) {
             val queued = batches.values.toList()
             queued.forEach { it.cancel() }
             queued.forEach { it.join() }
@@ -226,10 +229,12 @@ class DownloadManager internal constructor(
             running.forEach { it.join() }
             downloadRepository.observeDownloads().first().forEach { track ->
                 val download = downloadRepository.observeDownload(track.id).first()
-                download?.filePath?.let { path -> deleteStored(path) }
-                downloadRepository.removeDownload(track.id)
+                if (download?.type == DownloadType.INTERNAL) {
+                    deleteStored(download.filePath)
+                    downloadRepository.removeDownload(track.id)
+                    active.update { it - track.id }
+                }
             }
-            active.value = emptyMap()
         }
     }
 

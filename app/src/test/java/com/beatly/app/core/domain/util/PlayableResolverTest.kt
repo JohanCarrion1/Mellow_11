@@ -1,5 +1,6 @@
 package com.beatly.app.core.domain.util
 
+import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.model.TrackSource
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ class PlayableResolverTest {
         assertEquals(wanted.artist, result?.artist)
         assertEquals(wanted.artworkUrl, result?.artworkUrl)
         assertEquals(wanted.source, result?.source)
+        assertEquals(PlaybackSourceRef(TrackSource.INVIDIOUS, "invidious:1"), result?.resolvedSource)
     }
 
     @Test fun failedAudioUrlFallsThroughToAnotherMatchingSource() = runTest {

@@ -8,10 +8,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.beatly.app.core.data.local.dao.DownloadDao
 import com.beatly.app.core.data.local.dao.LikedTrackDao
+import com.beatly.app.core.data.local.dao.PlaybackSourceDao
 import com.beatly.app.core.data.local.dao.PlaylistDao
 import com.beatly.app.core.data.local.dao.TrackDao
 import com.beatly.app.core.data.local.entity.DownloadEntity
 import com.beatly.app.core.data.local.entity.LikedTrackEntity
+import com.beatly.app.core.data.local.entity.PlaybackSourceEntity
 import com.beatly.app.core.data.local.entity.PlaylistEntity
 import com.beatly.app.core.data.local.entity.PlaylistTrackEntity
 import com.beatly.app.core.data.local.entity.TrackEntity
@@ -23,9 +25,10 @@ import com.beatly.app.core.data.local.entity.TrackEntity
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         DownloadEntity::class,
+        PlaybackSourceEntity::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4)],
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -34,6 +37,7 @@ abstract class BeatlyDatabase : RoomDatabase() {
     abstract fun likedTrackDao(): LikedTrackDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun playbackSourceDao(): PlaybackSourceDao
 }
 
 internal class LibraryAccountMigration(private val legacyOwner: () -> String?) : Migration(2, 3) {

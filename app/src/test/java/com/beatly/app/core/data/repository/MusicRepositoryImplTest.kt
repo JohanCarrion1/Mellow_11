@@ -11,6 +11,7 @@ import com.beatly.app.core.data.remote.dto.PipedSearchResponse
 import com.beatly.app.core.data.remote.dto.PipedStreamResponse
 import com.beatly.app.core.data.source.InvidiousSource
 import com.beatly.app.core.data.source.PipedSource
+import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.model.TrackSource
 import kotlinx.coroutines.runBlocking
@@ -26,8 +27,9 @@ class MusicRepositoryImplTest {
             server.enqueue(MockResponse().setHeader("Content-Type", "audio/mpeg").setBody("ID3 audio content"))
             val track = Track("audius:1", "Song", "Artist", server.url("/audio").toString(), TrackSource.AUDIUS)
             val repository = MusicRepositoryImpl(emptyList(), AudioStreamVerifier(OkHttpClient()))
-            assertEquals(track, repository.resolvePlayable(track))
-            assertEquals(track, repository.resolvePlayable(track))
+            val verified = track.copy(resolvedSource = PlaybackSourceRef(track.source, track.id))
+            assertEquals(verified, repository.resolvePlayable(track))
+            assertEquals(verified, repository.resolvePlayable(track))
             assertEquals(1, server.requestCount)
             // The original failed URL must not immediately be selected from the cache again.
             assertTrue(repository.resolvePlayable(track, forceRefresh = true).audioUrl.isEmpty())
@@ -40,7 +42,7 @@ class MusicRepositoryImplTest {
             server.enqueue(MockResponse().setHeader("Content-Type", "audio/mpeg").setBody("ID3 audio content"))
             val track = Track("audius:1", "Song", "Artist", server.url("/audio").toString(), TrackSource.AUDIUS)
             val repository = MusicRepositoryImpl(emptyList(), AudioStreamVerifier(OkHttpClient()))
-            assertEquals(track, repository.resolvePlayable(track))
+            assertEquals(track.copy(resolvedSource = PlaybackSourceRef(track.source, track.id)), repository.resolvePlayable(track))
             assertTrue(repository.resolvePlayable(track, excludedAudioUrls = setOf(track.audioUrl)).audioUrl.isEmpty())
             assertEquals(1, server.requestCount)
         }
@@ -104,7 +106,8 @@ class MusicRepositoryImplTest {
 
             val playable = repository.resolvePlayable(wanted)
 
-            assertEquals(wanted.copy(audioUrl = audio, previewOnly = false), playable)
+            assertEquals(wanted.copy(audioUrl = audio, previewOnly = false), playable.copy(resolvedSource = null))
+            assertEquals(PlaybackSourceRef(TrackSource.INVIDIOUS, "invidious:$videoId"), playable.resolvedSource)
             assertEquals(1, server.requestCount)
         }
     }

@@ -14,7 +14,10 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val playerModule = module {
-    single { com.beatly.app.core.player.AudioCache(androidContext(), get()) }
+    single {
+        com.beatly.app.core.player.AudioCache(androidContext(), get(),
+            get<com.beatly.app.core.data.local.BeatlyDatabase>().playbackSourceDao())
+    }
     single { com.beatly.app.core.player.TrackRegistry() }
     single<TasteStore> { DataStoreTasteStore(get()) }
     single { RecommendationEngine(get(), get(), songRadio = get<com.beatly.app.core.data.source.NewPipeSource>()) }

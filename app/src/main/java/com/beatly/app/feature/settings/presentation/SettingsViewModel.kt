@@ -12,8 +12,12 @@ import com.beatly.app.core.domain.model.AutomaticDownload
 import com.beatly.app.core.domain.model.TrackSource
 import com.beatly.app.core.domain.repository.DownloadRepository
 import com.beatly.app.core.domain.session.SessionManager
+import com.beatly.app.core.player.AudioCache
+import com.beatly.app.core.player.PlayerConnection
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,7 +28,14 @@ class SettingsViewModel(
     private val downloadManager: DownloadManager,
     private val userPreferences: UserPreferences,
     private val auth: SupabaseAuth,
+    private val audioCache: AudioCache,
+    private val player: PlayerConnection,
 ) : ViewModel() {
+
+    data class MusicStorage(val cacheBytes: Long, val downloadsBytes: Long)
+
+    private val _storage = MutableStateFlow<MusicStorage?>(null)
+    val storage = _storage.asStateFlow()
 
     val options = userPreferences.personalOptions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -115,7 +126,27 @@ class SettingsViewModel(
         viewModelScope.launch { auth.signOut() }
     }
 
-    fun clearDownloads() = downloadManager.clearAll()
+    fun refreshStorage() {
+        viewModelScope.launch { measureStorage() }
+    }
+
+    fun clearAudioCache() {
+        viewModelScope.launch {
+            audioCache.clearUnused(player.state.value.mediaId)
+            measureStorage()
+        }
+    }
+
+    fun clearDownloads() {
+        viewModelScope.launch {
+            downloadManager.clearInternal()
+            measureStorage()
+        }
+    }
+
+    private suspend fun measureStorage() {
+        _storage.value = MusicStorage(audioCache.storageBytes(), downloadManager.internalStorageBytes())
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
