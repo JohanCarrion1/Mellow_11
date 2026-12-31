@@ -1,8 +1,8 @@
 {
   "name": "mellow-desktop",
   "productName": "Mellow",
-  "version": "1.1.54",
-  "description": "Reproductor de m\u00fasica Mellow para escritorio",
+  "version": "1.1.55",
+  "description": "Reproductor de música Mellow para escritorio",
   "author": "Mellow",
   "license": "GPL-3.0-only",
   "main": "main.cjs",
@@ -29,7 +29,8 @@
     ],
     "linux": {
       "icon": "icon.png",
-      "category": "AudioVideo;Audio;Player"
+      "category": "AudioVideo;Audio;Player",
+      "maintainer": "Mellow <JohanCarrion1@users.noreply.github.com>"
     },
     "win": {
       "icon": "icon.png"
@@ -37,6 +38,15 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false
+    },
+    "deb": {
+      "afterInstall": "packaging/deb-postinst.sh"
     }
-  }
+  },
+  "homepage": "https://github.com/JohanCarrion1/Mellow_11",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JohanCarrion1/Mellow_11.git"
+  },
+  "desktopName": "mellow-desktop.desktop"
 }
