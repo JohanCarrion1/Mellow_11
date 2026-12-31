@@ -1,6 +1,6 @@
 # Mellow para escritorio
 
-Instala el `.exe` en Windows x64 o da permiso de ejecución al `.AppImage` en Linux x64. La compilación de las tres plataformas y los instaladores están en GitHub Actions y Releases del repositorio.
+Instala el `.exe` en Windows x64 o instala el `.deb` en Debian o Ubuntu x64. La compilación de las tres plataformas y los instaladores están en GitHub Actions y Releases del repositorio.
 
 **Añadir archivos** y **Carpeta** incorporan audio local. Mellow lee el título, el artista y la portada embebida y guarda la biblioteca, los favoritos y la posición en el perfil del sistema operativo.
 

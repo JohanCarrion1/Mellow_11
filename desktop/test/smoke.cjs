@@ -1,8 +1,8 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
-const app = process.platform === 'win32'
-  ? path.resolve('dist/win-unpacked/Mellow.exe') : path.resolve('dist/linux-unpacked/mellow-desktop');
+const app = process.argv[2] || (process.platform === 'win32'
+  ? path.resolve('dist/win-unpacked/Mellow.exe') : path.resolve('dist/linux-unpacked/mellow-desktop'));
 const child = spawn(app, ['--autoplay-policy=no-user-gesture-required'], {
   env: { ...process.env, MELLOW_SMOKE: '1' }, stdio: 'inherit',
 });

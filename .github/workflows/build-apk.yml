@@ -111,7 +111,7 @@ jobs:
           - platform: Linux
             runner: ubuntu-24.04
             target: linux
-            extension: AppImage
+            extension: deb
     defaults:
       run:
         shell: bash
@@ -135,7 +135,8 @@ jobs:
         working-directory: desktop
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a node test/smoke.cjs
+            sudo apt-get install -y "$(realpath dist/*.deb)"
+            xvfb-run -a node test/smoke.cjs "$(command -v mellow-desktop)"
           else
             node test/smoke.cjs
           fi
