@@ -55,7 +55,7 @@ fun ArtworkImage(
     cacheOnDisk: Boolean = true,
     placeholderIcon: ImageVector = Icons.Filled.MusicNote,
 ) {
-    val placeholder = remember(seed, contentDescription) {
+    val placeholder = remember(seed, contentDescription, url) {
         artworkPlaceholderPalette(seed ?: contentDescription ?: url)
     }
 
@@ -79,16 +79,19 @@ fun ArtworkImage(
         val resolvedUrl = remember(url) { url.normalizedArtworkUrl() }
 
         if (resolvedUrl != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            val context = LocalContext.current
+            val request = remember(context, resolvedUrl, cacheOnDisk) {
+                ImageRequest.Builder(context)
                     .data(resolvedUrl)
-                    .crossfade(true)
+                    .crossfade(false)
                     .diskCachePolicy(if (cacheOnDisk) CachePolicy.ENABLED else CachePolicy.DISABLED)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onSuccess = { if (cacheOnDisk) Log.d(TAG, "Portada OK: $resolvedUrl") },
                 onError = { state ->
                     if (cacheOnDisk) Log.w(TAG, "Portada falló: $resolvedUrl (${state.result.throwable.message})")
                 },

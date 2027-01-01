@@ -131,8 +131,9 @@ fun HomeScreen(
                             val mood = listOf(null, "Para entrenar", "Relajación", "Fiesta")[i]
                             val active = mood == uiState.mood
                             Box(Modifier.weight(1f).background(if (active) Primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
-                                .clickable { viewModel.selectMood(mood.orEmpty()) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                Text(title, fontWeight = FontWeight.Bold, color = if (active) Color.Black else Secondary, fontSize = 14.sp)
+                                .clickable { viewModel.selectMood(mood.orEmpty()) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                Text(title, fontWeight = FontWeight.Bold, color = if (active) Color.Black else Secondary,
+                                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -234,7 +235,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeFeed(
         .take(MAX_QUICK_PICKS)
 
     if (recentTracks.isNotEmpty()) item("recent") {
-        ListeningShelf("Volver a escuchar", recentTracks, 12) { viewModel.play(it, recentTracks) }
+        ListeningShelf("Volver a escuchar", recentTracks.take(6), limit = 6, compact = true) { viewModel.play(it, recentTracks) }
     }
     if (replayMix.isNotEmpty()) item("replay-mix") {
         ListeningShelf("Tu mix de repetición", replayMix, 3) { viewModel.play(it, replayMix) }
@@ -312,7 +313,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeFeed(
 }
 
 @Composable
-private fun ListeningShelf(title: String, tracks: List<Track>, limit: Int, play: (() -> Unit)? = null, choose: (Track) -> Unit) {
+private fun ListeningShelf(title: String, tracks: List<Track>, limit: Int, play: (() -> Unit)? = null, compact: Boolean = false, choose: (Track) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Column {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,7 +332,6 @@ private fun ListeningShelf(title: String, tracks: List<Track>, limit: Int, play:
                 Text(if (expanded) "Ver menos" else "Ver más")
             }
         } else {
-            val compact = limit == 12
             (if (expanded) tracks else tracks.take(limit)).chunked(3).forEach { row ->
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { track ->

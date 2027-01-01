@@ -37,10 +37,12 @@ internal fun AddToPlaylistSheet(
     track: Track,
     playlists: List<PlaylistMembership>?,
     liked: Boolean,
+    startCreating: Boolean,
     onDismiss: () -> Unit,
     onSave: suspend (Map<Long, Boolean>, Boolean?) -> Unit,
     onCreate: suspend (String, Track?) -> Long,
 ) {
+    var directCreate by rememberSaveable(track.id) { mutableStateOf(startCreating) }
     var creating by rememberSaveable(track.id) { mutableStateOf(false) }
     var search by rememberSaveable(track.id) { mutableStateOf("") }
     var sortByName by rememberSaveable(track.id) { mutableStateOf(false) }
@@ -63,13 +65,17 @@ internal fun AddToPlaylistSheet(
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    if (creating) {
+    if (directCreate || creating) {
         PlaylistCreationCard(
             track = track, saving = saving, error = error,
-            onDismiss = { creating = false; error = null },
+            onDismiss = {
+                if (directCreate) onDismiss() else creating = false
+                error = null
+            },
+            onChooseExisting = if (directCreate) ({ directCreate = false; error = null }) else null,
             onConfirm = { name, firstTrack, style -> save {
                 style.store(context, onCreate(name, firstTrack))
-                creating = false
+                if (directCreate) onDismiss() else creating = false
                 search = ""
             } },
         )

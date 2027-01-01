@@ -21,6 +21,8 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +88,13 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     val playerViewModel: PlayerViewModel = koinViewModel()
     val youtubeLibraryViewModel: YoutubeLibraryViewModel = koinViewModel()
-    val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+    val playback = playerViewModel.state.collectAsStateWithLifecycle()
+    // Only the full player needs clock ticks. Keep the navigation tree stable while scrolling.
+    val playerState by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            playback.value.copy(positionMs = 0L, bufferedPositionMs = 0L)
+        }
+    }
     com.beatly.app.ReleaseUpdates(playerState.isPlaying || playerState.isBuffering)
     val artworkColorsEnabled by playerViewModel.artworkColorsEnabled.collectAsStateWithLifecycle()
     val playerColors = rememberPlayerColors(playerState.artworkUrl, artworkColorsEnabled)
@@ -399,7 +407,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     onStartSleepTimer = playerViewModel::startSleepTimer,
                     onSleepAtEndOfTrack = playerViewModel::sleepAtEndOfTrack,
                     onCancelSleepTimer = playerViewModel::cancelSleepTimer,
-                    state = playerState,
+                    state = playback.value,
                     onBack = { navController.popBackStack() },
                     onPlayPause = playerViewModel::playPause,
                     onNext = playerViewModel::next,

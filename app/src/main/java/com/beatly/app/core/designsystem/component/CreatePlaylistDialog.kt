@@ -79,6 +79,7 @@ fun CreatePlaylistDialog(onConfirm: (Long) -> Unit, onDismiss: () -> Unit, initi
 internal fun PlaylistCreationCard(
     onConfirm: (String, Track?, PlaylistStyle) -> Unit,
     extra: Int = 0,
+    onChooseExisting: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     track: Track? = null,
     saving: Boolean = false,
@@ -114,23 +115,31 @@ internal fun PlaylistCreationCard(
             tonalElevation = 5.dp,
         ) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Nueva playlist", style = MaterialTheme.typography.headlineSmall,
+                    Text("Nueva playlist", style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss, enabled = !saving) {
                         Icon(Icons.Filled.Close, contentDescription = "Cerrar")
                     }
                 }
-                Box(Modifier.align(Alignment.CenterHorizontally).clickable(enabled = !saving) { pick.launch(arrayOf("image/*")) },
-                    contentAlignment = Alignment.Center) {
-                    ArtworkImage(cover ?: first?.takeIf { includeTrack }?.artworkUrl, "Cambiar portada", Modifier.size(108.dp), 18.dp)
-                    Icon(Icons.Outlined.PhotoCamera, null, Modifier.background(Background.copy(alpha = .8f), RoundedCornerShape(50)).padding(9.dp), Primary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.clickable(enabled = !saving) { pick.launch(arrayOf("image/*")) }) {
+                        ArtworkImage(cover ?: first?.takeIf { includeTrack }?.artworkUrl, "Cambiar portada", Modifier.size(64.dp), 10.dp)
+                        Icon(Icons.Outlined.PhotoCamera, null,
+                            Modifier.align(Alignment.BottomEnd).size(24.dp)
+                                .background(Primary, RoundedCornerShape(50)).padding(4.dp), Background)
+                    }
+                    TextField(name, { name = it.take(200) }, Modifier.weight(1f),
+                        label = { Text("Nombre de la playlist", style = MaterialTheme.typography.labelSmall) },
+                        singleLine = true, enabled = !saving,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = SurfaceVariant, unfocusedContainerColor = SurfaceVariant,
+                            focusedIndicatorColor = Primary, unfocusedIndicatorColor = Primary,
+                        ))
                 }
-                OutlinedTextField(name, { name = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Nombre de la playlist") },
-                    singleLine = true, enabled = !saving, shape = RoundedCornerShape(14.dp))
                 OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Descripción (opcional)") },
                     maxLines = 3, enabled = !saving, shape = RoundedCornerShape(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +150,7 @@ internal fun PlaylistCreationCard(
                     }
                     Switch(privateOnly, { privateOnly = it }, enabled = !saving)
                 }
+                HorizontalDivider()
                 Text("Primera canción" + if (extra > 0) " · $extra más" else "", color = OnSurfaceVariant)
                 Row(Modifier.fillMaxWidth().clickable(enabled = !saving) { choosing = !choosing }, verticalAlignment = Alignment.CenterVertically) {
                     if (first != null) {
@@ -166,6 +176,11 @@ internal fun PlaylistCreationCard(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Background),
                 ) { Text(if (saving) "Guardando…" else "Crear playlist") }
+                if (onChooseExisting != null) {
+                    TextButton(onClick = onChooseExisting, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                        Text("Elegir playlist existente", color = Primary)
+                    }
+                }
             }
         }
     }

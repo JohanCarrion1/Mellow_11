@@ -166,6 +166,7 @@ fun TrackMenuSheet(
             AddToPlaylistSheet(
                 track = track,
                 playlists = playlists,
+                startCreating = startInPlaylist,
                 liked = liked,
                 onDismiss = onDismiss,
                 onSave = { changes, favorite -> viewModel.saveMemberships(track, changes, favorite) },

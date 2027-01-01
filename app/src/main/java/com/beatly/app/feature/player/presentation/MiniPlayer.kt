@@ -6,7 +6,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,8 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.beatly.app.core.designsystem.Dimens
-import com.beatly.app.core.designsystem.Divider
-import com.beatly.app.core.designsystem.Overlay
 import com.beatly.app.core.designsystem.component.ArtworkImage
 import com.beatly.app.core.player.PlayerUiState
 
@@ -50,85 +47,72 @@ internal fun MiniPlayer(
 ) {
     if (state == null || !state.hasCurrent) return
 
-    val progress = if (state.durationMs > 0L) {
-        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-    } else 0f
-
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Column {
-            // Hairline progress along the top edge.
-            Box(Modifier.fillMaxWidth().height(2.dp)) {
-                Surface(Modifier.fillMaxWidth().height(2.dp), color = Overlay) {}
-                Surface(Modifier.fillMaxWidth(progress).height(2.dp), color = accent) {}
-            }
-            Row(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(Dimens.MiniPlayerHeight)
+                .clickable(onClick = onClick)
+                .padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArtworkImage(
+                url = state.artworkUrl,
+                contentDescription = state.title,
+                modifier = Modifier.size(Dimens.ArtworkSm),
+                cornerRadius = 11.dp,
+            )
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(Dimens.MiniPlayerHeight)
-                    .clickable(onClick = onClick)
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                ArtworkImage(
-                    url = state.artworkUrl,
-                    contentDescription = state.title,
-                    modifier = Modifier.size(Dimens.ArtworkSm),
-                    cornerRadius = 11.dp,
+                Text(
+                    text = state.title.orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = state.title.orEmpty(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.artist.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                IconButton(onClick = onLike) {
-                    Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (liked) "Quitar de favoritos" else "Guardar en favoritos",
-                        tint = if (liked) accent else MaterialTheme.colorScheme.onSurface)
-                }
-                IconButton(onClick = onPrevious) { Icon(Icons.Filled.SkipPrevious, "Anterior") }
-                IconButton(onClick = onPlayPause) {
-                    if (state.isBuffering) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = accent, strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
-                            tint = MaterialTheme.colorScheme.background,
-                            modifier = Modifier.size(32.dp).background(accent, RoundedCornerShape(50)).padding(4.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onNext, enabled = state.hasNext) {
+                Text(
+                    text = state.artist.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onLike) {
+                Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    if (liked) "Quitar de favoritos" else "Guardar en favoritos",
+                    tint = if (liked) accent else MaterialTheme.colorScheme.onSurface)
+            }
+            IconButton(onClick = onPrevious) { Icon(Icons.Filled.SkipPrevious, "Anterior") }
+            IconButton(onClick = onPlayPause) {
+                if (state.isBuffering) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = accent, strokeWidth = 2.dp)
+                } else {
                     Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Siguiente",
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f),
-                        modifier = Modifier.size(28.dp),
+                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                        tint = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.size(32.dp).background(accent, RoundedCornerShape(50)).padding(4.dp),
                     )
                 }
+            }
+            IconButton(onClick = onNext, enabled = state.hasNext) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "Siguiente",
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f),
+                    modifier = Modifier.size(28.dp),
+                )
             }
         }
     }
