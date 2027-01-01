@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatly.app.core.data.download.DownloadManager
 import com.beatly.app.core.data.download.TrackDownloadUi
-import com.beatly.app.core.domain.model.Playlist
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.repository.LikeRepository
 import com.beatly.app.core.domain.repository.PlaylistRepository
@@ -27,8 +26,7 @@ class TrackMenuViewModel(
     val likedTracks: StateFlow<List<Track>> = likeRepository.observeLiked()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    val playlists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+    fun memberships(trackId: String) = playlistRepository.observeMemberships(trackId)
 
     fun startRadio(track: Track) = playerConnection.startRadio(track)
 
@@ -40,16 +38,11 @@ class TrackMenuViewModel(
         viewModelScope.launch { likeRepository.toggleLike(track) }
     }
 
-    fun addToPlaylist(playlistId: Long, track: Track) {
-        viewModelScope.launch { playlistRepository.addTrack(playlistId, track) }
-    }
+    suspend fun saveMemberships(track: Track, playlists: Map<Long, Boolean>, liked: Boolean?) =
+        playlistRepository.updateMemberships(track, playlists, liked)
 
-    fun createPlaylistAndAdd(name: String, track: Track) {
-        viewModelScope.launch {
-            val playlistId = playlistRepository.createPlaylist(name)
-            playlistRepository.addTrack(playlistId, track)
-        }
-    }
+    suspend fun createPlaylistAndAdd(name: String, track: Track?) =
+        playlistRepository.importPlaylist(name, listOfNotNull(track))
 
     fun cancelDownload(trackId: String) = downloadManager.cancel(trackId)
 

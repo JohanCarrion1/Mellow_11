@@ -9,6 +9,7 @@ interface LikeRepository {
     fun observeLiked(): Flow<List<Track>>
     fun observeLikedIds(): Flow<Set<String>> = observeLiked().map { tracks -> tracks.mapTo(mutableSetOf(), Track::id) }
     suspend fun toggleLike(track: Track)
+    suspend fun setLiked(track: Track, liked: Boolean)
 }
 
 internal class LikedRecordings(private val tracks: List<Track> = emptyList()) {

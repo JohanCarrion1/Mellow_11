@@ -1,11 +1,14 @@
 package com.beatly.app.core.domain.repository
 
 import com.beatly.app.core.domain.model.Playlist
+import com.beatly.app.core.domain.model.PlaylistMembership
 import com.beatly.app.core.domain.model.Track
 import kotlinx.coroutines.flow.Flow
 
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
+    fun observeMemberships(trackId: String): Flow<List<PlaylistMembership>>
+    suspend fun updateMemberships(track: Track, playlists: Map<Long, Boolean>, liked: Boolean?)
     fun observePlaylistTracks(playlistId: Long): Flow<List<Track>>
     fun observeTrackCount(playlistId: Long): Flow<Int>
     suspend fun createPlaylist(name: String): Long

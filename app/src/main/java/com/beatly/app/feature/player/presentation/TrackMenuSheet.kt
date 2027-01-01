@@ -76,7 +76,6 @@ fun TrackMenuSheet(
     viewModel: TrackMenuViewModel = koinViewModel(),
 ) {
     val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
-    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     var step by remember(track.id, startInPlaylist) {
         mutableStateOf(if (startInPlaylist) MenuStep.PLAYLIST else MenuStep.OPTIONS)
@@ -161,13 +160,18 @@ fun TrackMenuSheet(
             }
         }
 
-        MenuStep.PLAYLIST -> AddToPlaylistSheet(
-            track = track,
-            playlists = playlists,
-            onDismiss = onDismiss,
-            onSelect = { id -> run { viewModel.addToPlaylist(id, track) } },
-            onCreate = { name -> run { viewModel.createPlaylistAndAdd(name, track) } },
-        )
+        MenuStep.PLAYLIST -> {
+            val memberships = remember(track.id, viewModel) { viewModel.memberships(track.id) }
+            val playlists by memberships.collectAsStateWithLifecycle(initialValue = null)
+            AddToPlaylistSheet(
+                track = track,
+                playlists = playlists,
+                liked = liked,
+                onDismiss = onDismiss,
+                onSave = { changes, favorite -> viewModel.saveMemberships(track, changes, favorite) },
+                onCreate = viewModel::createPlaylistAndAdd,
+            )
+        }
 
         MenuStep.DOWNLOAD -> DownloadTypeDialog(track.title, onDismiss) { type ->
             run { onDownload(track, type) }

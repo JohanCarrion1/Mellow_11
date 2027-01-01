@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import com.beatly.app.core.data.local.entity.PlaylistEntity
 import com.beatly.app.core.data.local.entity.PlaylistTrackEntity
 import com.beatly.app.core.data.local.entity.TrackEntity
+import com.beatly.app.core.domain.model.PlaylistMembership
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -67,6 +68,21 @@ interface PlaylistDao {
 
     @Query("SELECT * FROM playlists WHERE ownerId = :ownerId ORDER BY createdAt DESC")
     fun observePlaylists(ownerId: String): Flow<List<PlaylistEntity>>
+
+    @Query("""
+        SELECT p.id, p.name, COUNT(pt.trackId) AS trackCount,
+            (SELECT t.artworkUrl FROM playlist_tracks cover
+                JOIN tracks t ON t.id = cover.trackId
+                WHERE cover.playlistId = p.id AND t.artworkUrl IS NOT NULL
+                ORDER BY cover.position, cover.trackId LIMIT 1) AS artworkUrl,
+            (COUNT(CASE WHEN pt.trackId = :trackId THEN 1 END) > 0) AS containsTrack
+        FROM playlists p LEFT JOIN playlist_tracks pt ON pt.playlistId = p.id
+        WHERE p.ownerId = :ownerId GROUP BY p.id ORDER BY p.createdAt DESC, p.id DESC
+    """)
+    fun observeMemberships(ownerId: String, trackId: String): Flow<List<PlaylistMembership>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId)")
+    suspend fun containsTrack(playlistId: Long, trackId: String): Boolean
 
     @Query("SELECT EXISTS(SELECT 1 FROM playlists WHERE ownerId = :ownerId AND id = :playlistId)")
     suspend fun ownsPlaylist(ownerId: String, playlistId: Long): Boolean

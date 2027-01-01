@@ -6,6 +6,14 @@ data class Playlist(
     val createdAt: Long,
 )
 
+data class PlaylistMembership(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+    val artworkUrl: String?,
+    val containsTrack: Boolean,
+)
+
 enum class DownloadType {
     INTERNAL,
     LOCAL,

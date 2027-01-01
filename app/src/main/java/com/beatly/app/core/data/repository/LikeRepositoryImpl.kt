@@ -30,13 +30,18 @@ class LikeRepositoryImpl(
                 .onStart { emit(emptyList()) }
         }
 
-    override suspend fun toggleLike(track: Track) {
+    override suspend fun toggleLike(track: Track) = updateLike(track, null)
+
+    override suspend fun setLiked(track: Track, liked: Boolean) = updateLike(track, liked)
+
+    private suspend fun updateLike(track: Track, liked: Boolean?) {
         val ownerId = auth.activeUser.value.orEmpty()
         database.withTransaction {
             val matches = LikedRecordings(likedTrackDao.likedTracks(ownerId).map { it.toDomain() }).idsFor(track)
-            if (matches.isNotEmpty()) {
+            val save = liked ?: matches.isEmpty()
+            if (!save) {
                 for (batch in matches.chunked(400)) likedTrackDao.delete(ownerId, batch)
-            } else {
+            } else if (matches.isEmpty()) {
                 trackDao.upsert(track.toEntity())
                 likedTrackDao.insert(LikedTrackEntity(ownerId, track.id, System.currentTimeMillis()))
             }

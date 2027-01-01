@@ -1,117 +1,164 @@
 package com.beatly.app.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.beatly.app.core.designsystem.Background
 import com.beatly.app.core.designsystem.OnSurfaceVariant
 import com.beatly.app.core.designsystem.Primary
-import com.beatly.app.core.designsystem.Secondary
 import com.beatly.app.core.designsystem.SurfaceVariant
-import com.beatly.app.core.domain.model.Playlist
+import com.beatly.app.core.domain.model.PlaylistMembership
 import com.beatly.app.core.domain.model.Track
+import com.beatly.app.core.domain.util.TrackMatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
-fun AddToPlaylistSheet(
+internal fun AddToPlaylistSheet(
     track: Track,
-    playlists: List<Playlist>,
+    playlists: List<PlaylistMembership>?,
+    liked: Boolean,
     onDismiss: () -> Unit,
-    onSelect: (Long) -> Unit,
-    onCreate: (String) -> Unit,
+    onSave: suspend (Map<Long, Boolean>, Boolean?) -> Unit,
+    onCreate: suspend (String, Track?) -> Long,
 ) {
     var creating by rememberSaveable(track.id) { mutableStateOf(false) }
-    BeatlySheet(
-        title = if (creating) "Nueva playlist" else "Añadir a playlist",
-        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-        onDismiss = onDismiss,
-        accent = if (creating) Primary else Secondary,
-        onBack = if (creating) ({ creating = false }) else null,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ArtworkImage(track.artworkUrl, track.title, Modifier.size(48.dp), cornerRadius = 12.dp)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(track.title, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = MaterialTheme.typography.bodyMedium,
-                    color = OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    var search by rememberSaveable(track.id) { mutableStateOf("") }
+    var sortByName by rememberSaveable(track.id) { mutableStateOf(false) }
+    var changes by remember(track.id) { mutableStateOf(emptyMap<Long, Boolean>()) }
+    var favorite by remember(track.id) { mutableStateOf<Boolean?>(null) }
+    var saving by remember(track.id) { mutableStateOf(false) }
+    var error by remember(track.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun save(action: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        error = null
+        scope.launch {
+            try { action() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "No se pudo guardar. Inténtalo de nuevo." }
+            finally { saving = false }
         }
-        if (creating) {
-            PlaylistNameForm(onConfirm = onCreate)
-        } else {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 330.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "create") {
-                    PlaylistChoice("Nueva playlist", Primary, isCreate = true) { creating = true }
+    }
+
+    if (creating) {
+        PlaylistCreationCard(
+            track = track, saving = saving, error = error,
+            onDismiss = { creating = false; error = null },
+            onConfirm = { name, firstTrack -> save {
+                onCreate(name, firstTrack)
+                creating = false
+                search = ""
+            } },
+        )
+        return
+    }
+
+    BeatlySheet("Guardada en", Icons.AutoMirrored.Filled.PlaylistAdd,
+        onDismiss = { if (!saving) onDismiss() }, accent = Primary) {
+        Column(Modifier.navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ArtworkImage(track.artworkUrl, track.title, Modifier.size(46.dp), cornerRadius = 10.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = OnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                items(playlists, key = { it.id }) { playlist ->
-                    val accents = listOf(Secondary, Primary)
-                    val accent = accents[Math.floorMod(playlist.name.hashCode(), accents.size)]
-                    PlaylistChoice(playlist.name, accent, isCreate = false) { onSelect(playlist.id) }
+                TextButton(onClick = { creating = true; error = null }, enabled = !saving) { Text("Nueva playlist") }
+            }
+            val savedFavorite = favorite ?: liked
+            MembershipRow("Tus me gusta", null, null, Icons.Filled.Favorite, savedFavorite, !saving) {
+                favorite = (!savedFavorite).takeUnless { it == liked }
+            }
+            val list = playlists.orEmpty()
+            if (list.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        search, { search = it }, modifier = Modifier.weight(1f), singleLine = true,
+                        placeholder = { Text("Buscar playlist") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    )
+                    FilterChip(selected = sortByName, onClick = { sortByName = !sortByName },
+                        label = { Text("A–Z") })
                 }
             }
+            val query = TrackMatcher.normalize(search)
+            val filtered = list.filter { TrackMatcher.normalize(it.name).contains(query) }
+            val visible = if (sortByName) filtered.sortedBy { TrackMatcher.normalize(it.name) } else filtered
+            LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (visible.isEmpty()) item {
+                    Text(
+                        when {
+                            playlists == null -> "Cargando tus playlists…"
+                            list.isEmpty() -> "Todavía no tienes playlists."
+                            else -> "No hay coincidencias."
+                        },
+                        modifier = Modifier.padding(vertical = 10.dp), color = OnSurfaceVariant,
+                    )
+                }
+                items(visible, key = { it.id }) { playlist ->
+                    val saved = changes[playlist.id] ?: playlist.containsTrack
+                    val detail = if (playlist.trackCount == 1) "1 canción" else "${playlist.trackCount} canciones"
+                    MembershipRow(playlist.name, detail, playlist.artworkUrl, Icons.AutoMirrored.Filled.PlaylistPlay, saved, !saving) {
+                        changes = if ((!saved) == playlist.containsTrack) changes - playlist.id
+                        else changes + (playlist.id to !saved)
+                    }
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                onClick = { save { onSave(changes, favorite); onDismiss() } }, enabled = !saving && playlists != null,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Background),
+            ) { Text(if (saving) "Guardando…" else "Listo") }
         }
     }
 }
 
 @Composable
-private fun PlaylistChoice(text: String, accent: Color, isCreate: Boolean, onClick: () -> Unit) {
+private fun MembershipRow(
+    name: String, subtitle: String?, artwork: String?, icon: ImageVector,
+    checked: Boolean, enabled: Boolean, onToggle: () -> Unit,
+) {
     Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        color = if (isCreate) accent.copy(alpha = 0.13f) else SurfaceVariant,
+        color = if (checked) Primary.copy(alpha = 0.12f) else SurfaceVariant,
         shape = RoundedCornerShape(16.dp),
     ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).background(accent, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(if (isCreate) Icons.Filled.Add else Icons.AutoMirrored.Filled.PlaylistPlay,
-                    contentDescription = null, tint = Background)
+        Row(
+            Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox) { onToggle() }.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (artwork != null) ArtworkImage(artwork, name, Modifier.size(42.dp), cornerRadius = 9.dp)
+            else Box(Modifier.size(42.dp).background(Primary.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Primary) }
+            Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                subtitle?.let { Text(it, color = OnSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             }
-            Text(
-                text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.titleMedium,
-                color = if (isCreate) accent else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
-                tint = accent, modifier = Modifier.size(18.dp))
+            Icon(if (checked) Icons.Filled.CheckCircle else Icons.Outlined.AddCircleOutline,
+                contentDescription = null, tint = if (checked) Primary else OnSurfaceVariant)
         }
     }
 }
