@@ -233,6 +233,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     Column {
                         MiniPlayer(
                             state = playerState,
+                            accent = playerColors.accent,
                             liked = playerState.currentTrack?.let { it in likedRecordings } == true,
                             onLike = playerViewModel::toggleLike,
                             onPrevious = playerViewModel::previous,
@@ -393,6 +394,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 LaunchedEffect(playerState.currentTrack?.id) { playerInfoViewModel.load(playerState.currentTrack) }
                 PlayerScreen(
                     colors = playerColors,
+                    ambientArtwork = artworkColorsEnabled,
                     sleepTimer = sleepTimer,
                     onStartSleepTimer = playerViewModel::startSleepTimer,
                     onSleepAtEndOfTrack = playerViewModel::sleepAtEndOfTrack,

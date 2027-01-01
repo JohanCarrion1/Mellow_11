@@ -28,6 +28,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -61,6 +67,7 @@ import kotlin.math.sin
 internal fun PlayerScreen(
     state: PlayerUiState,
     colors: PlayerColors,
+    ambientArtwork: Boolean,
     onBack: () -> Unit,
     sleepTimer: SleepTimerState,
     onStartSleepTimer: (Int) -> Unit,
@@ -123,16 +130,29 @@ internal fun PlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Background)
-            .background(Brush.verticalGradient(0f to colors.top, 0.68f to Background))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .background(Brush.verticalGradient(0f to colors.top, 0.78f to Background)),
     ) {
+    val artwork = state.artworkUrl
+    if (ambientArtwork && !artwork.isNullOrBlank()) {
+        val backdrop = remember(artwork, context) {
+            ImageRequest.Builder(context).data(artwork.normalizedArtworkUrl())
+                .size(if (android.os.Build.VERSION.SDK_INT >= 31) 96 else 12)
+                .crossfade(450).build()
+        }
+        AsyncImage(model = backdrop, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().scale(1.18f).blur(38.dp))
+    }
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+        0f to Color(0x990E0904), .34f to Color(0x760E0906), .58f to Color(0xD3180F0B), .89f to Background)))
     val pageHeight = maxHeight
+    val contentWidth = minOf(maxWidth * .85f, 460.dp, maxOf(240.dp, pageHeight * .49f))
+    val gap = (pageHeight * .011f).coerceIn(6.dp, 19.dp)
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // Primera pantalla: justo lo que cabe, como Spotify. Lo demás aparece al hacer scroll.
-      Column(Modifier.fillMaxWidth().height(pageHeight), horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(Modifier.fillMaxWidth().heightIn(min = pageHeight).windowInsetsPadding(WindowInsets.safeDrawing),
+          horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -140,10 +160,11 @@ internal fun PlayerScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.KeyboardArrowDown, "Cerrar", Modifier.size(32.dp), tint = Color.White)
             }
+            Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     state.source?.let { "REPRODUCIENDO DESDE ${it.kind.uppercase()}" } ?: "REPRODUCIENDO",
-                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(state.source?.name ?: state.currentTrack?.album ?: "Tu música", style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
@@ -164,16 +185,14 @@ internal fun PlayerScreen(
         }
 
         Column(
-            modifier = Modifier.weight(1f).playerContentWidth().padding(top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.width(contentWidth).padding(top = gap * 2, bottom = gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ArtworkImage(
-                    state.artworkUrl, state.title,
-                    Modifier.aspectRatio(1f), cornerRadius = 8.dp,
-                )
-            }
-
+            ArtworkImage(
+                state.artworkUrl, state.title,
+                Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 15.dp,
+            )
+            Spacer(Modifier.height(gap * .65f))
             Column(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -255,7 +274,7 @@ internal fun PlayerScreen(
                 FilledIconButton(
                     onClick = onPlayPause,
                     enabled = state.hasCurrent,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(60.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = Background),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -279,7 +298,7 @@ internal fun PlayerScreen(
             val retryDownload = downloadState is TrackDownloadUi.Failed
             val isDownloaded = downloadState == TrackDownloadUi.Downloaded
             val downloading = downloadState as? TrackDownloadUi.Downloading
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PlayerAction(
                     if (isDownloaded) "Guardada" else if (retryDownload) "Reintentar" else "Descargar",
                     if (isDownloaded) Icons.Filled.DownloadDone else if (retryDownload) Icons.Filled.Refresh else Icons.Filled.Download,
@@ -309,6 +328,7 @@ internal fun PlayerScreen(
                 Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
+            HorizontalDivider(Modifier.padding(top = gap), color = accent.copy(alpha = .30f))
             Row(Modifier.fillMaxWidth()) {
                 PlayerTab("Cola", onQueueClick, state.queue.isNotEmpty(), Modifier.weight(1f), accent)
                 PlayerTab("Letra", { showLyrics = true }, state.hasCurrent, Modifier.weight(1f), accent)
@@ -436,11 +456,11 @@ private fun PlayerSeekTrack(fraction: () -> Float, buffered: Float, accent: Colo
     Canvas(Modifier.fillMaxWidth().height(SeekThumbDiameter)) {
         val start = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width else 0f, center.y)
         val finish = size.width - start.x
-        val stroke = 4.dp.toPx()
+        val stroke = 3.dp.toPx()
         fun end(progress: Float) = Offset(start.x + (finish - start.x) * progress, start.y)
         drawLine(accent.copy(alpha = 0.23f), start, end(1f), stroke, StrokeCap.Round)
         if (buffered > 0f) {
-            drawLine(accent.copy(alpha = 0.52f), start, end(buffered), stroke, StrokeCap.Round)
+            drawLine(accent.copy(alpha = 0.32f), start, end(buffered), stroke, StrokeCap.Round)
         }
         val progress = fraction()
         val thumbCenter = end(progress)
@@ -473,7 +493,7 @@ private fun DrawScope.drawSeekRibbon(
     drawPath(path, color)
 }
 
-private fun Modifier.playerContentWidth() = padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth()
+
 
 @Composable
 private fun PlayerAction(
@@ -489,7 +509,7 @@ private fun PlayerAction(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = Color.Transparent,
     ) {
         Column(
             Modifier.heightIn(min = 56.dp).padding(horizontal = 3.dp, vertical = 8.dp),
@@ -561,8 +581,15 @@ private fun RelatedSongsSheet(
 
 @Composable
 private fun PlayerTab(label: String, onClick: () -> Unit, enabled: Boolean, modifier: Modifier, accent: Color) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) accent else OnSurfaceVariant.copy(alpha = 0.40f))
+    val icon = when (label) {
+        "Cola" -> Icons.Filled.QueueMusic
+        "Letra" -> Icons.Filled.Article
+        else -> Icons.Filled.GraphicEq
+    }
+    Row(modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(19.dp), if (enabled) accent else OnSurfaceVariant)
+        Text(label, Modifier.padding(start = 5.dp), fontSize = 12.sp, maxLines = 1,
+            color = if (enabled) OnBackground else OnSurfaceVariant.copy(alpha = .45f))
     }
 }
