@@ -44,15 +44,10 @@ private val BeatlyShapes = Shapes(
 
 @Composable
 fun BeatlyTheme(content: @Composable () -> Unit) {
-    val system = androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(system.density * .9f, system.fontScale)
-    ) {
-        MaterialTheme(
+    MaterialTheme(
         colorScheme = BeatlyColorScheme,
         typography = BeatlyTypography,
         shapes = BeatlyShapes,
         content = content,
-        )
-    }
+    )
 }

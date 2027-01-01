@@ -332,20 +332,21 @@ private fun ListeningShelf(title: String, tracks: List<Track>, limit: Int, play:
                 Text(if (expanded) "Ver menos" else "Ver más")
             }
         } else {
-            (if (expanded) tracks else tracks.take(limit)).chunked(3).forEach { row ->
+            val columns = if (compact) 2 else 3
+            (if (expanded) tracks else tracks.take(limit)).chunked(columns).forEach { row ->
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { track ->
                         val cell = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).clickable { choose(track) }
                         if (compact) Row(cell.background(Color.White.copy(alpha = .06f)).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ArtworkImage(track.artworkUrl, null, Modifier.size(32.dp), 5.dp)
-                            Text(track.title, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ArtworkImage(track.artworkUrl, null, Modifier.size(40.dp), 6.dp)
+                            Text(track.title, Modifier.padding(start = 8.dp), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else Column(cell) {
                             ArtworkImage(track.artworkUrl, null, Modifier.fillMaxWidth().aspectRatio(1.25f), 10.dp)
                             Text(track.title, Modifier.padding(top = 5.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
