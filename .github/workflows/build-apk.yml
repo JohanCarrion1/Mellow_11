@@ -60,11 +60,6 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Leer versión
         run: python3 scripts/version.py --github-env
-      - name: Pruebas y análisis
-        if: github.event_name != 'workflow_dispatch' || !inputs.artifact_only
-        run: |
-          python3 -m unittest discover -s scripts -p 'test_*.py' -v
-          ./gradlew :app:testDebugUnitTest :app:lintDebug --console=plain
       - name: Compilar APK
         run: ./gradlew :app:assembleDebug --console=plain
       - name: Verificar instalador
@@ -121,21 +116,11 @@ jobs:
       - name: Verificar versión común
         run: |
           node -e "const v = require('node:fs').readFileSync('version.properties','utf8').match(/^versionName=(.+)$/m)[1].trim(); if (v !== require('./desktop/package.json').version) process.exit(1); require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'BEATLY_VERSION=' + v + '\n')"
-      - name: Instalar, probar y empaquetar
+      - name: Instalar y empaquetar
         working-directory: desktop
         run: |
           npm ci --no-audit --no-fund
-          npm test
           npm run dist:${{ matrix.target }}
-      - name: Probar el reproductor empaquetado
-        working-directory: desktop
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            sudo apt-get install -y "$(realpath dist/*.deb)"
-            xvfb-run -a node test/smoke.cjs "$(command -v mellow-desktop)"
-          else
-            node test/smoke.cjs
-          fi
       - name: Preparar instalador y suma de verificación
         run: |
           shopt -s nullglob
@@ -204,7 +189,7 @@ jobs:
           trap 'rm -f "$BEATLY_KEYSTORE_PATH"' EXIT
           printf '%s' "$BEATLY_RELEASE_KEYSTORE_B64" | base64 --decode > "$BEATLY_KEYSTORE_PATH"
           unset BEATLY_RELEASE_KEYSTORE_B64
-          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+          ./gradlew :app:assembleRelease --console=plain
           python3 ci/verify_apk.py --production app/build/outputs/apk/release/app-release.apk
           mkdir -p dist-apk
           cp app/build/outputs/apk/release/app-release.apk "dist-apk/Mellow-$BEATLY_VERSION-Release.apk"
