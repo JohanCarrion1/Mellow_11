@@ -18,7 +18,7 @@ on:
         default: false
         type: boolean
       artifact_only:
-        description: 'Guardar el APK solo como artefacto de Actions'
+        description: 'Compilación rápida de APK sin pruebas ni lint, solo artefactos de Actions'
         required: false
         default: false
         type: boolean
@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   apk:
-    name: Verificar y compilar Mellow
+    name: Compilar Mellow para Android
     if: github.event_name != 'workflow_dispatch' || !inputs.private_signing
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -58,12 +58,15 @@ jobs:
             echo "BEATLY_KEY_ALIAS=androiddebugkey"
             echo "BEATLY_KEY_PASSWORD=android"
           } >> "$GITHUB_ENV"
-      - name: Verificar versiones
+      - name: Leer versión
+        run: python3 scripts/version.py --github-env
+      - name: Pruebas y análisis
+        if: github.event_name != 'workflow_dispatch' || !inputs.artifact_only
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
-          python3 scripts/version.py --github-env
-      - name: Pruebas, análisis y APK
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
+          ./gradlew :app:testDebugUnitTest :app:lintDebug --console=plain
+      - name: Compilar APK
+        run: ./gradlew :app:assembleDebug --console=plain
       - name: Verificar instalador
         run: |
           python3 ci/verify_apk.py app/build/outputs/apk/debug/app-debug.apk
