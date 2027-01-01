@@ -2,9 +2,9 @@
 
 <img src="app/src/main/res/drawable-nodpi/mellow_icon_fallback.webp" width="128" alt="Ala dorada de Mellow">
 
-Aplicación Android **100% nativa** (sin WebView) para buscar y reproducir música, con reproductor completo, cola, playlists, "Me gusta", biblioteca y descargas para reproducción offline.
+Mellow es una aplicación de música para Android, Windows y Linux. Permite buscar y reproducir música, organizar playlists y gestionar favoritos y descargas.
 
-**Mellow 1.1.48** limita «Saltar silencios» al principio y al final de la canción. Las pausas internas se reproducen completas. [GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Acodex%2Fmellow-edges-1.1.48)
+Las tres plataformas se compilan desde `main`. Para descargar el APK de Android, el EXE de Windows o el DEB de Linux, abre la última [compilación de GitHub Actions](https://github.com/JohanCarrion1/Mellow_11/actions/workflows/build-apk.yml?query=branch%3Amain) y elige el archivo en **Artifacts**.
 
 La secuencia de versiones y la configuración de firma permanente están documentadas en [UPDATES.md](UPDATES.md).
 

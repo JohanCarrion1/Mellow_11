@@ -2,7 +2,7 @@ name: Mellow - Android, Windows y Linux
 
 on:
   push:
-    branches: [main, claude/beatly-1.1.7]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
