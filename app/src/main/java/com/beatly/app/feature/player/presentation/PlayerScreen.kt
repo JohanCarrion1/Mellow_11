@@ -1,5 +1,11 @@
 package com.beatly.app.feature.player.presentation
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +52,9 @@ import com.beatly.app.core.player.PlayerUiState
 import com.beatly.app.core.player.RepeatMode
 import com.beatly.app.core.player.SleepTimerState
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -213,24 +225,12 @@ internal fun PlayerScreen(
                     // Reserve the thumb's travel in Slider, then draw it on the track's axis.
                     thumb = { Spacer(Modifier.size(SeekThumbDiameter)) },
                     track = { slider ->
-                        Canvas(Modifier.fillMaxWidth().height(SeekThumbDiameter)) {
-                            val rtl = layoutDirection == LayoutDirection.Rtl
-                            val start = Offset(if (rtl) size.width else 0f, center.y)
-                            val stroke = 4.dp.toPx()
-                            fun end(fraction: Float) = Offset(
-                                size.width * if (rtl) 1f - fraction else fraction,
-                                center.y,
-                            )
-                            drawLine(accent.copy(alpha = 0.23f), start, end(1f), stroke, StrokeCap.Round)
-                            if (buffered > 0f) {
-                                drawLine(accent.copy(alpha = 0.52f), start, end(buffered), stroke, StrokeCap.Round)
-                            }
-                            val thumbCenter = end(slider.value)
-                            if (slider.value > 0f) {
-                                drawLine(accent, start, thumbCenter, stroke, StrokeCap.Round)
-                            }
-                            drawCircle(accent, radius = size.height / 2f, center = thumbCenter)
-                        }
+                        PlayerSeekTrack(
+                            fraction = { slider.value },
+                            buffered = buffered,
+                            accent = accent,
+                            animate = state.isPlaying && !buffering && dragged == null && played > 0f,
+                        )
                     },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -421,6 +421,57 @@ internal fun PlayerScreen(
 }
 
 private val SeekThumbDiameter = 12.dp
+
+@Composable
+private fun PlayerSeekTrack(fraction: () -> Float, buffered: Float, accent: Color, animate: Boolean) {
+    val phase = if (animate && ValueAnimator.areAnimatorsEnabled()) {
+        rememberInfiniteTransition(label = "Playback ribbon").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 2600, easing = LinearEasing)),
+            label = "Ribbon phase",
+        )
+    } else null
+    val wave = remember { Path() }
+    Canvas(Modifier.fillMaxWidth().height(SeekThumbDiameter)) {
+        val start = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width else 0f, center.y)
+        val finish = size.width - start.x
+        val stroke = 4.dp.toPx()
+        fun end(progress: Float) = Offset(start.x + (finish - start.x) * progress, start.y)
+        drawLine(accent.copy(alpha = 0.23f), start, end(1f), stroke, StrokeCap.Round)
+        if (buffered > 0f) {
+            drawLine(accent.copy(alpha = 0.52f), start, end(buffered), stroke, StrokeCap.Round)
+        }
+        val progress = fraction()
+        val thumbCenter = end(progress)
+        if (progress > 0f) {
+            val turn = phase?.value
+            if (turn != null) {
+                val height = 5.dp.toPx() * (progress * 8f).coerceAtMost(1f)
+                drawSeekRibbon(wave, start, thumbCenter, turn, height, accent)
+                drawSeekRibbon(wave, start, thumbCenter, turn + 0.34f, height * 0.68f, lerp(accent, Color.White, 0.25f))
+            }
+            drawLine(accent, start, thumbCenter, stroke, StrokeCap.Round)
+        }
+        drawCircle(accent, radius = size.height / 2f, center = thumbCenter)
+    }
+}
+
+private fun DrawScope.drawSeekRibbon(
+    path: Path, start: Offset, end: Offset, phase: Float, height: Float, color: Color,
+) {
+    path.rewind()
+    path.moveTo(start.x, start.y)
+    for (step in 1 until 40) {
+        val t = step / 40f
+        val envelope = sin(PI * t).toFloat()
+        val pulse = (0.5 + 0.5 * cos(2 * PI * (1.5f * t - phase))).toFloat()
+        path.lineTo(start.x + (end.x - start.x) * t, start.y - height * envelope * pulse * pulse)
+    }
+    path.lineTo(end.x, end.y)
+    path.close()
+    drawPath(path, color)
+}
 
 private fun Modifier.playerContentWidth() = padding(horizontal = 16.dp).widthIn(max = 420.dp).fillMaxWidth()
 
