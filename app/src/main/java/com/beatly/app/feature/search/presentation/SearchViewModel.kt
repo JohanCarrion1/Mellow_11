@@ -59,6 +59,8 @@ class SearchViewModel(
     val playlists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    fun clearQueries() { viewModelScope.launch { userPreferences.clearSearchHistory() } }
+
     val recentTracks = userPreferences.recentTracks
         .map { recents -> recents.map { it.toTrack() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())

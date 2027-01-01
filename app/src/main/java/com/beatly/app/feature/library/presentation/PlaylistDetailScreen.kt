@@ -1,6 +1,7 @@
 package com.beatly.app.feature.library.presentation
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ fun PlaylistDetailScreen(
     val isDownloading = playlistId in activePlaylists
     val result by viewModel.backupResult.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val style = com.beatly.app.core.designsystem.component.playlistStyle(playlistId)
     val savePlaylist = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportPlaylist)
     }
@@ -68,6 +70,14 @@ fun PlaylistDetailScreen(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onNavigationClick = onBack,
             actions = {
+                if (!style.privateOnly && playlist != null) TextButton({
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, listOf(playlist?.name, style.description,
+                            tracks.joinToString("\n") { it.title + " — " + it.artist }).joinToString("\n").take(60000))
+                    }
+                    context.startActivity(android.content.Intent.createChooser(send, "Compartir playlist"))
+                }) { Text("Compartir") }
                 TextButton(enabled = playlist != null, onClick = { savePlaylist.launch("playlist-mellow.json") }) {
                     Text("Guardar copia")
                 }
@@ -75,6 +85,9 @@ fun PlaylistDetailScreen(
         )
 
         if (tracks.isEmpty()) {
+            style.cover?.let { com.beatly.app.core.designsystem.component.ArtworkImage(it, null, Modifier.padding(16.dp).size(120.dp)) }
+            Text(playlist?.name.orEmpty(), Modifier.padding(horizontal = 16.dp))
+            Text(style.description, Modifier.padding(horizontal = 16.dp))
             EmptyState(
                 icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
                 title = "Playlist vacía",
@@ -84,7 +97,8 @@ fun PlaylistDetailScreen(
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
                     CollectionHeader(
-                        coverUrl = tracks.firstOrNull()?.artworkUrl,
+                        coverUrl = style.cover ?: tracks.firstOrNull()?.artworkUrl,
+                        subtitle = style.description.takeIf { it.isNotEmpty() },
                         title = playlist?.name ?: "Playlist",
                         details = "Tu playlist • ${tracks.size} canciones",
                         onPlay = viewModel::playAll,

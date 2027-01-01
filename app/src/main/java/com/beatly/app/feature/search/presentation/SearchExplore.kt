@@ -1,6 +1,16 @@
 package com.beatly.app.feature.search.presentation
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.sp
+import com.beatly.app.R
+import com.beatly.app.core.designsystem.Primary
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +53,7 @@ private const val MAX_RECENT = 6
 @Composable
 fun SearchExplore(
     recentTracks: List<Track>,
+    clear: () -> Unit,
     recentSearches: List<String>,
     onRecentTrackClick: (Track) -> Unit,
     onRecentQueryClick: (String) -> Unit,
@@ -53,24 +64,22 @@ fun SearchExplore(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Dimens.SpaceLg),
     ) {
-        items(recentSearches.take(MAX_SEARCHES)) { query ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onRecentQueryClick(query) }
-                    .padding(horizontal = Dimens.SpaceMd, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.History, contentDescription = null, tint = OnSurfaceVariant)
-                Text(
-                    text = query,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.SpaceMd),
-                )
-                Icon(Icons.Filled.NorthWest, contentDescription = "Buscar otra vez", tint = OnSurfaceVariant)
+        if (recentSearches.isNotEmpty()) item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { ExploreHeader("Búsquedas recientes") }
+                androidx.compose.material3.TextButton(clear) { Text("Borrar") }
+            }
+            recentSearches.take(MAX_SEARCHES).chunked(3).forEach { row ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { query ->
+                        Row(Modifier.weight(1f).border(1.dp, Primary.copy(alpha = .32f), RoundedCornerShape(50))
+                            .clickable { onRecentQueryClick(query) }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.History, null, Modifier.size(16.dp), Primary)
+                            Text(query, Modifier.padding(start = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                        }
+                    }
+                    repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
 
@@ -81,14 +90,25 @@ fun SearchExplore(
             }
         }
 
-        item { ExploreHeader("Estados de ánimo y géneros") }
+        item { ExploreHeader("Explorar") }
         items(EXPLORE_TILES.chunked(2)) { row ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.SpaceMd, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceSm),
             ) {
                 row.forEach { label ->
-                    MoodTile(label, { onCategoryClick(label) }, Modifier.weight(1f))
+                    val index = EXPLORE_TILES.indexOf(label)
+                    if (index < 4) {
+                        Box(Modifier.weight(1f).aspectRatio(2.05f).clip(RoundedCornerShape(14.dp)).clickable { onCategoryClick(label) }) {
+                            Image(painterResource(listOf(R.drawable.explore_stage, R.drawable.explore_vinyl, R.drawable.explore_palms, R.drawable.explore_gym)[index]),
+                                null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .85f)))).padding(10.dp),
+                                verticalArrangement = Arrangement.Bottom) {
+                                Icon(listOf(Icons.Outlined.GraphicEq, Icons.Outlined.AutoAwesome, Icons.Outlined.Headphones, Icons.Outlined.FitnessCenter)[index], null, tint = Primary)
+                                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                            }
+                        }
+                    } else MoodTile(label, { onCategoryClick(label) }, Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }

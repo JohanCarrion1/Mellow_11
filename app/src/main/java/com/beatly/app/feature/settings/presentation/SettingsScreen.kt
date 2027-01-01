@@ -126,6 +126,20 @@ internal fun SettingsScreen(
                                 textColor = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
+                        val updateContext = LocalContext.current
+                        SettingsPanel {
+                            SettingsAction("Actualizaciones automáticas", Icons.Outlined.Download,
+                                subtitle = "Mellow " + com.beatly.app.BuildConfig.VERSION_NAME + " · GitHub en redes sin límite",
+                                onClick = {
+                                    runCatching {
+                                        updateContext.startActivity(android.content.Intent(
+                                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            android.net.Uri.parse("package:" + updateContext.packageName)))
+                                    }.onFailure {
+                                        android.widget.Toast.makeText(updateContext, "Revisa los permisos de instalación de Android", android.widget.Toast.LENGTH_LONG).show()
+                                    }
+                                })
+                        }
                         SettingsPanel {
                             SettingsAction(
                                 "Reproducción", Icons.Outlined.GraphicEq,

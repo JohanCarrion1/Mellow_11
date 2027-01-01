@@ -11,10 +11,10 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.beatly.app.R
 
-/**
- * Bottom navigation entries. [CREATE] is special: it is not a destination, it opens the
- * "create" flow (new playlist) instead of navigating, so it is never shown as selected.
- */
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+
 enum class BottomNavItem(
     val route: String,
     val labelRes: Int,
@@ -33,16 +33,12 @@ enum class BottomNavItem(
         selectedIcon = Icons.Filled.Search,
         unselectedIcon = Icons.Outlined.Search,
     ),
+    CREATE(BeatlyDestinations.CREATE, R.string.nav_create, Icons.Outlined.AddCircleOutline, Icons.Outlined.AddCircleOutline),
+    FAVORITES("favorites", R.string.nav_favorites, Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
     LIBRARY(
         route = BeatlyDestinations.LIBRARY,
         labelRes = R.string.nav_library,
         selectedIcon = Icons.Filled.LibraryMusic,
         unselectedIcon = Icons.Outlined.LibraryMusic,
-    ),
-    CREATE(
-        route = BeatlyDestinations.CREATE,
-        labelRes = R.string.nav_create,
-        selectedIcon = Icons.Filled.Add,
-        unselectedIcon = Icons.Filled.Add,
     ),
 }

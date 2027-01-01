@@ -1,6 +1,7 @@
 package com.beatly.app.core.navigation
 
 import android.Manifest
+import androidx.compose.foundation.background
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -86,6 +87,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val playerViewModel: PlayerViewModel = koinViewModel()
     val youtubeLibraryViewModel: YoutubeLibraryViewModel = koinViewModel()
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+    com.beatly.app.ReleaseUpdates(playerState.isPlaying || playerState.isBuffering)
     val artworkColorsEnabled by playerViewModel.artworkColorsEnabled.collectAsStateWithLifecycle()
     val playerColors = rememberPlayerColors(playerState.artworkUrl, artworkColorsEnabled)
     val likedTracks by playerViewModel.likedTracks.collectAsStateWithLifecycle()
@@ -119,6 +121,11 @@ fun MainScreen(modifier: Modifier = Modifier) {
         pendingExport = null
         if (granted && track != null) playerViewModel.download(track, DownloadType.LOCAL)
         if (!granted) Toast.makeText(context, "Permite el acceso a Música para exportar el MP3.", Toast.LENGTH_LONG).show()
+    }
+
+    fun alerts() {
+        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }
 
     fun requestDownloadNotifications() {
@@ -226,7 +233,9 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     Column {
                         MiniPlayer(
                             state = playerState,
-                            colors = playerColors,
+                            liked = playerState.currentTrack?.let { it in likedRecordings } == true,
+                            onLike = playerViewModel::toggleLike,
+                            onPrevious = playerViewModel::previous,
                             onPlayPause = playerViewModel::playPause,
                             onNext = playerViewModel::next,
                             onClick = {
@@ -237,7 +246,6 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         )
                         BeatlyBottomBar(
                             navController = navController,
-                            onCreateClick = { showCreatePlaylist = true },
                         )
                     }
                 }
@@ -246,7 +254,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
             NavHost(
                 navController = navController,
                 startDestination = BeatlyDestinations.HOME,
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.padding(innerPadding).background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(androidx.compose.ui.graphics.Color(0xFF321C14), Background, Background, Background))),
             ) {
                 composable(BeatlyDestinations.PROFILE) { ProfileContent(compact = false) }
                 composable(BeatlyDestinations.ACTIVITY) {
@@ -266,13 +275,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     HomeScreen(
                         userName = userName,
                         onOpenProfile = { navController.navigate(BeatlyDestinations.PROFILE) { launchSingleTop = true } },
-                        onOpenSearch = {
-                            navController.navigate(BeatlyDestinations.SEARCH) {
-                                popUpTo(BeatlyDestinations.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onSettings = { navController.navigate(BeatlyDestinations.SETTINGS) },
+                        onAlerts = ::alerts,
                         onGenreClick = { genre ->
                             searchSeed = genre
                             navController.navigate(BeatlyDestinations.SEARCH) {
@@ -289,6 +293,18 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         photoUrl = profilePhotoUrl,
                     )
                 }
+            composable("favorites") {
+                LibraryScreen(initialCollection = FAVORITES_KEY, standalone = true,
+                    onPlaylistClick = { navController.navigate(BeatlyDestinations.playlist(it)) },
+                    onYoutubeLibraryClick = { navController.navigate(BeatlyDestinations.YOUTUBE_LIBRARY) })
+            }
+            composable(BeatlyDestinations.CREATE) {
+                CreateStudio(playerState.currentTrack, likedTracks, ::alerts,
+                    { navController.navigate(BeatlyDestinations.PROFILE) },
+                    { searchSeed = it; navController.navigate(BeatlyDestinations.SEARCH) },
+                    { playerViewModel.startRadio() },
+                    { navController.navigate(BeatlyDestinations.playlist(it)) })
+            }
             composable(BeatlyDestinations.SEARCH) {
                 SearchScreen(
                     initialQuery = searchSeed,
@@ -459,8 +475,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     if (showCreatePlaylist) {
         CreatePlaylistDialog(
-            onConfirm = { name ->
-                profileViewModel.createPlaylist(name)
+            onConfirm = { id ->
+                navController.navigate(BeatlyDestinations.playlist(id))
                 showCreatePlaylist = false
             },
             onDismiss = { showCreatePlaylist = false },

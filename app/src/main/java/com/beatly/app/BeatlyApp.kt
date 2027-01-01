@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class BeatlyApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        runCatching { scheduleUpdates(this) }
         startKoin {
             androidLogger()
             androidContext(this@BeatlyApp)

@@ -133,7 +133,7 @@ class LibraryViewModel(
     fun shuffle(collection: List<Track>) = playerConnection.shuffleQueue(collection)
 
     fun unlike(track: Track) {
-        viewModelScope.launch { likeRepository.toggleLike(track) }
+        viewModelScope.launch { likeRepository.setLiked(track, false) }
     }
 
     internal val favoritesDownloadProgress = downloadManager.favoritesDownloadProgress

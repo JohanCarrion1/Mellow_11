@@ -110,13 +110,14 @@ internal fun LibraryControls(
     filter: LibraryFilter,
     order: LibraryOrder,
     grid: Boolean,
+    shortcuts: @Composable () -> Unit,
     onFilter: (LibraryFilter) -> Unit,
     onOrder: (LibraryOrder) -> Unit,
     onToggleGrid: () -> Unit,
 ) {
     var showOrders by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxWidth().selectableGroup()
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -125,10 +126,15 @@ internal fun LibraryControls(
                 selected = filter == option,
                 onClick = { onFilter(option) },
                 label = { Text(option.label) },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f),
+                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant),
             )
         }
     }
+    shortcuts()
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -166,14 +172,11 @@ internal fun LibraryBrowser(
     collections: List<LibraryCollection>,
     filter: LibraryFilter,
     search: String,
-    downloads: Int,
-    history: Int,
     grid: Boolean,
     listState: LazyListState,
     gridState: LazyGridState,
     localCovers: Map<String, String>,
     onOpenCollection: (LibraryCollection) -> Unit,
-    onOpenShortcut: (String) -> Unit,
     viewModel: LibraryViewModel,
 ) {
     val pinned = collections.firstOrNull()?.takeIf {
@@ -182,16 +185,6 @@ internal fun LibraryBrowser(
     val entries = if (pinned == null) collections else collections.drop(1)
     val tile: @Composable (LibraryCollection, Boolean) -> Unit = { collection, asCard ->
         LibraryTile(collection, localCovers, asCard, viewModel, onOpen = { onOpenCollection(collection) })
-    }
-    val shortcuts: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LibraryShortcut(LibraryKind.DOWNLOADS, songCount(downloads), Modifier.weight(1f)) {
-                onOpenShortcut(DOWNLOADS_KEY)
-            }
-            LibraryShortcut(LibraryKind.HISTORY, if (history == 1) "1 escucha" else "$history escuchas", Modifier.weight(1f)) {
-                onOpenShortcut(HISTORY_KEY)
-            }
-        }
     }
     if (collections.isEmpty()) {
         EmptyState(
@@ -212,10 +205,6 @@ internal fun LibraryBrowser(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (pinned != null) {
-                item(key = pinned.key, span = { GridItemSpan(maxLineSpan) }, contentType = pinned.kind) { tile(pinned, false) }
-                item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) { shortcuts() }
-            }
             items(entries, key = LibraryCollection::key, contentType = { it.kind }) { tile(it, true) }
         }
     } else {
@@ -225,33 +214,24 @@ internal fun LibraryBrowser(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            if (pinned != null) {
-                item(key = pinned.key, contentType = pinned.kind) { tile(pinned, false) }
-                item(key = "shortcuts") { shortcuts() }
-            }
             items(entries, key = LibraryCollection::key, contentType = { it.kind }) { tile(it, false) }
         }
     }
 }
 
 @Composable
-private fun LibraryShortcut(kind: LibraryKind, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceVariant,
-    ) {
-        Row(
-            Modifier.heightIn(min = 64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(kind.icon, null, Modifier.size(19.dp), tint = colors.primary)
-            Column {
-                Text(kind.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+internal fun LibraryShortcuts(likes: Int, downloads: Int, history: Int, open: (String) -> Unit) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Triple(LibraryKind.FAVORITES, songCount(likes), FAVORITES_KEY),
+            Triple(LibraryKind.DOWNLOADS, songCount(downloads), DOWNLOADS_KEY),
+            Triple(LibraryKind.HISTORY, "$history escuchas", HISTORY_KEY)).forEach { (kind, count, key) ->
+            Surface(onClick = { open(key) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .14f))) {
+                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(kind.icon, null, tint = MaterialTheme.colorScheme.primary)
+                    Text(if (kind == LibraryKind.FAVORITES) "Tus favoritas" else kind.label, style = MaterialTheme.typography.labelLarge)
+                    Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -275,11 +255,12 @@ private fun LibraryTile(
         val observed by flow.collectAsStateWithLifecycle(initialValue = null)
         observed
     }
-    val artwork = remember(tracks, localCovers, collection.kind) {
+    val custom = com.beatly.app.core.designsystem.component.playlistStyle(playlistId).cover
+    val artwork = custom?.let { listOf(it) } ?: remember(tracks, localCovers, collection.kind) {
         val covers = tracks.orEmpty().asSequence().map { it.withLibraryCover(localCovers) }.libraryArtwork()
         when (collection.kind) {
             LibraryKind.ALBUM -> covers.take(1)
-            LibraryKind.ARTIST -> emptyList()
+            LibraryKind.ARTIST -> covers.take(1)
             else -> covers
         }
     }
@@ -308,7 +289,7 @@ private fun LibraryTile(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = if (isFavorites) colors.primary.copy(alpha = 0.11f) else colors.surface,
+        color = if (isFavorites) colors.primary.copy(alpha = 0.11f) else if (grid) colors.surface else androidx.compose.ui.graphics.Color.Transparent,
         border = if (isFavorites) BorderStroke(1.dp, colors.primary.copy(alpha = 0.40f)) else null,
     ) {
         if (grid) {
@@ -325,7 +306,9 @@ private fun LibraryTile(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CoverMosaic(artwork, collection.kind.icon, Modifier.size(54.dp))
+                if (collection.kind == LibraryKind.ARTIST)
+                    com.beatly.app.core.designsystem.component.ArtworkImage(artwork.firstOrNull(), null, Modifier.size(48.dp), 24.dp)
+                else CoverMosaic(artwork, collection.kind.icon, Modifier.size(48.dp))
                 Box(Modifier.weight(1f)) { title() }
                 options()
                 if (playlistId == null) {

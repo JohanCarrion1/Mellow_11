@@ -48,16 +48,18 @@ fun TrackListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = Dimens.SpaceMd,
+    beforeMenu: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val options = LocalListOptions.current
-    val coverSize = if (PersonalOption.COMPACT in options) 40.dp else 52.dp
+    val coverSize = if (PersonalOption.COMPACT in options) 36.dp else 44.dp
     val openMenu = LocalTrackMenu.current
     val isActive = LocalNowPlayingId.current == track.id
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(if (isActive) Primary.copy(alpha = .09f) else Color.Transparent, RoundedCornerShape(10.dp))
             .combinedClickable(onClick = onClick, onLongClick = { openMenu(track) })
             .padding(start = horizontalPadding, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -106,6 +108,7 @@ fun TrackListItem(
             )
         }
 
+        beforeMenu?.invoke()
         if (trailing != null) {
             trailing()
         } else {

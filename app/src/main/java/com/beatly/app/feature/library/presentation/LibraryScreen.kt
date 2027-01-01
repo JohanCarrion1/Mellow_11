@@ -4,6 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,6 +89,7 @@ import org.koin.androidx.compose.koinViewModel
 internal fun LibraryScreen(
     onPlaylistClick: (Long) -> Unit,
     onYoutubeLibraryClick: () -> Unit,
+    standalone: Boolean = false,
     initialCollection: String? = null,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = koinViewModel(),
@@ -135,7 +143,7 @@ internal fun LibraryScreen(
         updateQuery("")
     }
 
-    BackHandler(enabled = searchOpen || openedKey != null) {
+    BackHandler(enabled = searchOpen || (!standalone && openedKey != null)) {
         if (searchOpen) closeSearch() else openedKey = null
     }
 
@@ -146,13 +154,13 @@ internal fun LibraryScreen(
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (openedKey != null) {
+            if (!standalone && openedKey != null) {
                 IconButton(onClick = { openedKey = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver a la biblioteca") }
             }
             Text(
-                text = if (openedKey == null) "Biblioteca" else opened?.title ?: "Colección",
+                text = if (standalone) "Favoritos" else if (openedKey == null) "Biblioteca" else opened?.title ?: "Colección",
                 modifier = Modifier.weight(1f),
-                style = if (openedKey == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                style = if (standalone || openedKey == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -162,6 +170,9 @@ internal fun LibraryScreen(
                     if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
                     if (searchOpen) "Cerrar búsqueda" else "Buscar",
                 )
+            }
+            if (openedKey == FAVORITES_KEY && likes.isNotEmpty()) {
+                Box(Modifier.width(48.dp)) { FavoritesDownloadAction(likes, viewModel) }
             }
             if (openedKey == null) {
                 IconButton(onClick = { importOpen = true }) { Icon(Icons.Outlined.Link, "Importar playlist") }
@@ -183,9 +194,13 @@ internal fun LibraryScreen(
         }
 
         if (openedKey == null) {
-            if (!searchOpen) LibraryYoutubeLink(onYoutubeLibraryClick)
+
             LibraryControls(
                 filter, order, grid,
+                shortcuts = {
+                    if (!searchOpen && filter == LibraryFilter.ALL)
+                        LibraryShortcuts(likes.size, downloads.size, history.size) { openedKey = it }
+                },
                 onFilter = {
                     if (filter != it) resetBrowserScroll()
                     filter = it
@@ -200,17 +215,18 @@ internal fun LibraryScreen(
                 visibleCollections(favorites, saved, filter, order, search)
             }
             LibraryBrowser(
-                collections, filter, search, downloads.size, history.size, grid, listState, gridState, localCovers,
+                collections, filter, search, grid, listState, gridState, localCovers,
                 onOpenCollection = { collection ->
                     val playlistId = collection.playlistId
                     if (playlistId == null) openedKey = collection.key else onPlaylistClick(playlistId)
                 },
-                onOpenShortcut = { openedKey = it },
+
                 viewModel = viewModel,
             )
         } else if (opened != null) {
             key(opened.key) {
-                LibraryCollectionDetail(opened, history, search, localCovers, viewModel)
+                if (opened.kind == LibraryKind.FAVORITES) FavoritesPage(likes, downloads, search, localCovers, viewModel)
+                else LibraryCollectionDetail(opened, history, search, localCovers, viewModel)
             }
         } else {
             EmptyState(LibraryKind.ALBUM.icon, "Colección vacía", "Las canciones guardadas aparecerán aquí.")
@@ -239,6 +255,7 @@ internal fun LibraryScreen(
             onDismiss = close,
             dismissible = !importState.importing,
         ) {
+            TextButton({ close(); onYoutubeLibraryClick() }, enabled = !importState.importing) { Text("Biblioteca de YouTube Music") }
             OutlinedTextField(
                 value = link,
                 onValueChange = {
@@ -272,8 +289,8 @@ internal fun LibraryScreen(
 
     if (showCreateDialog) {
         CreatePlaylistDialog(
-            onConfirm = { name ->
-                viewModel.createPlaylist(name)
+            onConfirm = { id ->
+                onPlaylistClick(id)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false },
@@ -409,15 +426,14 @@ private fun FavoritesDownloadAction(tracks: List<Track>, viewModel: LibraryViewM
         if (granted) viewModel.downloadFavorites(tracks, DownloadType.LOCAL)
         else Toast.makeText(context, "Permite el acceso a Música para exportar MP3.", Toast.LENGTH_LONG).show()
     }
-    OutlinedButton(
+    IconButton(
         onClick = { showOptions = true },
         enabled = progress?.running != true,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Icon(Icons.Outlined.Download, null, Modifier.size(19.dp))
-        Text("Descargar", Modifier.padding(start = 8.dp))
+        Icon(Icons.Outlined.Download, "Descargar favoritos", Modifier.size(22.dp))
     }
-    progress?.let { FavoritesDownloadStatus(it) }
+    progress?.let { if (it.running) CircularProgressIndicator(Modifier.size(38.dp)) }
     if (showOptions) {
         DownloadTypeDialog(
             title = "Tus favoritas",
@@ -451,4 +467,58 @@ private fun FavoritesDownloadStatus(progress: FavoritesDownloadProgress) {
         "${progress.saved} guardadas · ${progress.alreadySaved} ya disponibles · ${progress.unavailable} sin archivo local · ${progress.failed} errores"
     }
     Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun FavoritesPage(likes: List<Track>, downloads: List<Track>, search: String, covers: Map<String, String>, vm: LibraryViewModel) {
+    var offline by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(0) }
+    var menu by remember { mutableStateOf(false) }
+    val labels = listOf("Recientes", "Título", "Artista", "Antiguas")
+    val tracks = remember(likes, downloads, search, offline, sort) {
+        val ids = downloads.mapTo(hashSetOf(), Track::id)
+        val filtered = likes.filter { (!offline || it.id in ids) && it.matches(search) }.map { it.withLibraryCover(covers) }
+        when (sort) {
+            1 -> filtered.sortedBy { it.title.searchText() }
+            2 -> filtered.sortedBy { it.artist.searchText() }
+            3 -> filtered.reversed()
+            else -> filtered
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(Modifier.fillMaxWidth().background(Brush.radialGradient(listOf(Color(0xFFAD600C), Color.Transparent),
+                radius = 640f)).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.Favorite, null, Modifier.size(54.dp), Color.White)
+                Text(songCount(tracks.size))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ vm.shuffle(tracks) }, Modifier.weight(1f), enabled = tracks.isNotEmpty()) {
+                        Icon(Icons.Filled.Shuffle, null); Text(" Aleatorio")
+                    }
+                    Button({ tracks.firstOrNull()?.let { vm.play(tracks, it) } }, Modifier.weight(1f), enabled = tracks.isNotEmpty()) {
+                        Icon(Icons.Filled.PlayArrow, null); Text(" Reproducir")
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(!offline, { offline = false }, { Text("Todas") }, shape = RoundedCornerShape(50))
+                FilterChip(offline, { offline = true }, { Text("Descargadas") }, shape = RoundedCornerShape(50))
+                Spacer(Modifier.weight(1f))
+                Box {
+                    TextButton({ menu = true }) { Text(labels[sort] + " ⌄") }
+                    DropdownMenu(menu, { menu = false }) {
+                        labels.forEachIndexed { i, label -> DropdownMenuItem({ Text(label) }, { sort = i; menu = false }) }
+                    }
+                }
+            }
+            if (tracks.isEmpty()) Text("No hay canciones en esta selección", Modifier.padding(20.dp))
+        }
+        items(tracks, key = { it.id }) { track ->
+            TrackListItem(track, { vm.play(tracks, track) }, beforeMenu = {
+                IconButton({ vm.unlike(track) }) { Icon(Icons.Filled.Favorite, "Quitar de favoritos", tint = MaterialTheme.colorScheme.primary) }
+            })
+            HorizontalDivider(Modifier.padding(start = 72.dp, end = 16.dp), color = Color.White.copy(alpha = .07f))
+        }
+    }
 }

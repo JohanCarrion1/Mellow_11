@@ -3,6 +3,11 @@ set -euo pipefail
 
 version=$1
 shift
+if [[ "$1" == *.apk ]]; then
+  marker="android-$(sed -n "s/^versionCode=//p" version.properties).properties"
+  cp version.properties "$marker"
+  set -- "$@" "$marker"
+fi
 tag="v$version"
 
 ensure_release() {

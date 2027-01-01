@@ -6,7 +6,8 @@
     <string name="app_share_message">%1$s para Android\n%2$s</string>
     <string name="app_download_notification">Descargas de %1$s</string>
 
-    <string name="nav_home">Principal</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_favorites">Favoritos</string>
     <string name="nav_search">Buscar</string>
     <string name="nav_library">Biblioteca</string>
     <string name="nav_create">Crear</string>

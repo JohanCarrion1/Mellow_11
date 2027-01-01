@@ -8,6 +8,12 @@ from verify_apk import verify_certificate, verify_schemes
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_mellow_reset_preserves_android_upgrade_sequence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "version.properties"
+            path.write_text("versionName=1.0.0\nversionCode=59\n")
+            self.assertEqual(version.bump(path), ("1.0.1", 60))
+
     def test_v2_only_apks_are_rejected_for_installer_compatibility(self):
         output = "Verified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\n"
         with self.assertRaises(ValueError):

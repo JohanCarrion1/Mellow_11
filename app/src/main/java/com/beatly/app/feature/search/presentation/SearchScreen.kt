@@ -98,6 +98,8 @@ fun SearchScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
+        if (uiState.showsHint) Text("Buscar", Modifier.padding(start = 18.dp, top = 14.dp),
+            style = androidx.compose.material3.MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         TextField(
             value = uiState.query,
             onValueChange = viewModel::onQueryChange,
@@ -138,6 +140,7 @@ fun SearchScreen(
             uiState.showsHint -> SearchExplore(
                 recentTracks = recentTracks,
                 recentSearches = recentSearches,
+                clear = viewModel::clearQueries,
                 onRecentTrackClick = viewModel::play,
                 onRecentQueryClick = viewModel::chooseRecentQuery,
                 onCategoryClick = viewModel::onQueryChange,

@@ -1,6 +1,15 @@
 package com.beatly.app.feature.home.presentation
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.beatly.app.core.designsystem.component.ArtworkImage
+import com.beatly.app.core.designsystem.component.TrackListItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +82,8 @@ private val HOME_GENRES = listOf(
 fun HomeScreen(
     userName: String,
     onOpenProfile: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onAlerts: () -> Unit,
     onGenreClick: (String) -> Unit,
     onOpenLikes: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -105,10 +115,10 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(360.dp)
                 .graphicsLayer { alpha = ambientAlpha }
-                .background(Brush.verticalGradient(listOf(Primary.copy(alpha = 0.17f), Color.Transparent))),
+                .background(Brush.verticalGradient(listOf(Primary.copy(alpha = 0.035f), Color.Transparent))),
         )
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-            HomeHeader(userName, photoUrl, onOpenSearch, onOpenProfile)
+            HomeHeader(userName, photoUrl, onSettings, onAlerts, onOpenProfile)
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -116,7 +126,16 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 item(key = "moods") {
-                    ChipRow(HomeViewModel.MOODS.keys.toList(), uiState.mood, viewModel::selectMood)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Todo", "Entrenar", "Relax", "Fiesta").forEachIndexed { i, title ->
+                            val mood = listOf(null, "Para entrenar", "Relajación", "Fiesta")[i]
+                            val active = mood == uiState.mood
+                            Box(Modifier.weight(1f).background(if (active) Primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
+                                .clickable { viewModel.selectMood(mood.orEmpty()) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(title, fontWeight = FontWeight.Bold, color = if (active) Color.Black else Secondary, fontSize = 14.sp)
+                            }
+                        }
+                    }
                 }
                 if (uiState.mood != null) {
                     if (uiState.isLoadingMood && uiState.moodTracks.isEmpty()) {
@@ -173,7 +192,8 @@ fun HomeScreen(
 private fun HomeHeader(
     userName: String,
     photoUrl: String?,
-    onOpenSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onAlerts: () -> Unit,
     onOpenProfile: () -> Unit,
 ) {
     Row(
@@ -182,22 +202,10 @@ private fun HomeHeader(
             .padding(start = Dimens.SpaceMd, end = Dimens.SpaceMd, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            painter = painterResource(R.drawable.mellow_logo),
-            contentDescription = null,
-            modifier = Modifier.size(34.dp).clip(MaterialTheme.shapes.small),
-        )
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = Secondary,
-            modifier = Modifier.padding(start = Dimens.SpaceSm).weight(1f),
-        )
-        IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Outlined.Search, contentDescription = "Buscar", tint = Secondary)
-        }
         UserAvatar(name = userName, photoUrl = photoUrl, onClick = onOpenProfile)
+        Text("Inicio", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        IconButton(onClick = onAlerts) { Icon(Icons.Outlined.Notifications, "Notificaciones") }
+        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Configuración") }
     }
 }
 
@@ -225,15 +233,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeFeed(
         .distinctBy { it.id }
         .take(MAX_QUICK_PICKS)
 
-    if (quickPicks.isNotEmpty()) {
-        item(key = "quick-picks") {
-            QuickPicksSection(
-                title = "Selección rápida",
-                tracks = quickPicks,
-                onTrackClick = { viewModel.play(it, quickPicks) },
-                onPlayAll = { viewModel.playAll(quickPicks) },
-            )
-        }
+    if (recentTracks.isNotEmpty()) item("recent") {
+        ListeningShelf("Volver a escuchar", recentTracks, 12) { viewModel.play(it, recentTracks) }
+    }
+    if (replayMix.isNotEmpty()) item("replay-mix") {
+        ListeningShelf("Tu mix de repetición", replayMix, 3) { viewModel.play(it, replayMix) }
+    }
+    if (quickPicks.isNotEmpty()) item("quick-picks") {
+        ListeningShelf("Selección rápida", quickPicks, 4, { viewModel.playAll(quickPicks) }) { viewModel.play(it, quickPicks) }
     }
     if (uiState.isLoading && !uiState.hasContent) {
         item(key = "loading") { SkeletonRows(rows = if (quickPicks.isEmpty()) 8 else 3) }
@@ -243,25 +250,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeFeed(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 PillButton("Reintentar recomendaciones", viewModel::load, outlined = true)
             }
-        }
-    }
-    if (replayMix.isNotEmpty()) {
-        item(key = "replay-mix") {
-            QuickPicksSection(
-                title = "Tu mix de repetición",
-                tracks = replayMix,
-                onTrackClick = { viewModel.play(it, replayMix) },
-                onPlayAll = { viewModel.playAll(replayMix) },
-            )
-        }
-    }
-    if (recentTracks.isNotEmpty()) {
-        item(key = "recent") {
-            HomeTracksSection(
-                title = "Volver a escuchar",
-                tracks = recentTracks.take(MAX_CARDS),
-                onTrackClick = { viewModel.play(it, recentTracks.take(MAX_CARDS)) },
-            )
         }
     }
     if (because != null) {
@@ -321,4 +309,45 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeFeed(
         )
     }
     item(key = "genres") { GenreShelf(HOME_GENRES, onGenreClick) }
+}
+
+@Composable
+private fun ListeningShelf(title: String, tracks: List<Track>, limit: Int, play: (() -> Unit)? = null, choose: (Track) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (play != null) IconButton(onClick = play) {
+                Icon(Icons.Filled.PlayArrow, "Reproducir todo", Modifier.size(28.dp).background(Primary, RoundedCornerShape(50)).padding(4.dp), Color.Black)
+            } else if (tracks.size > limit) IconButton(onClick = { expanded = !expanded }) {
+                Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.East, if (expanded) "Ver menos" else "Ver todo")
+            }
+        }
+        if (play != null) {
+            tracks.take(if (expanded) tracks.size else limit).forEach { track ->
+                TrackListItem(track, { choose(track) })
+            }
+            if (tracks.size > limit) androidx.compose.material3.TextButton({ expanded = !expanded }, Modifier.align(Alignment.End)) {
+                Text(if (expanded) "Ver menos" else "Ver más")
+            }
+        } else {
+            val compact = limit == 12
+            (if (expanded) tracks else tracks.take(limit)).chunked(3).forEach { row ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { track ->
+                        val cell = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).clickable { choose(track) }
+                        if (compact) Row(cell.background(Color.White.copy(alpha = .06f)).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ArtworkImage(track.artworkUrl, null, Modifier.size(32.dp), 5.dp)
+                            Text(track.title, Modifier.padding(start = 6.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else Column(cell) {
+                            ArtworkImage(track.artworkUrl, null, Modifier.fillMaxWidth().aspectRatio(1.25f), 10.dp)
+                            Text(track.title, Modifier.padding(top = 5.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }

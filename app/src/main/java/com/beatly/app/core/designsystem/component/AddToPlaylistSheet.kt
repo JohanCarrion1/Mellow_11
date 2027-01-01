@@ -62,12 +62,13 @@ internal fun AddToPlaylistSheet(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (creating) {
         PlaylistCreationCard(
             track = track, saving = saving, error = error,
             onDismiss = { creating = false; error = null },
-            onConfirm = { name, firstTrack -> save {
-                onCreate(name, firstTrack)
+            onConfirm = { name, firstTrack, style -> save {
+                style.store(context, onCreate(name, firstTrack))
                 creating = false
                 search = ""
             } },

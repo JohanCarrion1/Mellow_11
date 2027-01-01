@@ -34,7 +34,6 @@ import com.beatly.app.core.designsystem.OnSurfaceVariant
 @Composable
 fun BeatlyBottomBar(
     navController: NavHostController,
-    onCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -49,12 +48,8 @@ fun BeatlyBottomBar(
             .height(Dimens.BottomBarHeight),
     ) {
         BottomNavItem.entries.forEach { item ->
-            val isCreate = item == BottomNavItem.CREATE
-            val selected = !isCreate && (
-                currentRoute == item.route ||
-                    currentRoute?.startsWith(item.route) == true
-                )
-            val color = if (selected) Primary else if (isCreate) Secondary else OnSurfaceVariant
+            val selected = currentRoute == item.route
+            val color = if (selected) Primary else OnSurfaceVariant
 
             Column(
                 modifier = Modifier
@@ -62,7 +57,6 @@ fun BeatlyBottomBar(
                     .fillMaxHeight()
                     .selectable(selected = selected, role = Role.Tab) {
                         when {
-                            isCreate -> onCreateClick()
                             currentRoute != item.route -> navController.navigate(item.route) {
                                 popUpTo(BeatlyDestinations.HOME) { saveState = true }
                                 launchSingleTop = true
@@ -75,7 +69,7 @@ fun BeatlyBottomBar(
             ) {
                 Box(
                     Modifier.size(width = 50.dp, height = 30.dp)
-                        .background(color.copy(alpha = if (selected || isCreate) 0.16f else 0f), RoundedCornerShape(12.dp)),
+                        .background(color.copy(alpha = if (selected && item == BottomNavItem.SEARCH) 0.16f else 0f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
