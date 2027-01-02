@@ -1,6 +1,7 @@
 package com.beatly.app.feature.player.presentation
 
 import android.animation.ValueAnimator
+import com.beatly.app.core.designsystem.component.MellowDialog
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -380,15 +381,11 @@ internal fun PlayerScreen(
     if (showLyrics) {
         val listState = rememberLazyListState()
         LaunchedEffect(active) { if (active >= 0) listState.animateScrollToItem((active - 2).coerceAtLeast(0)) }
-        ModalBottomSheet(
-            onDismissRequest = { showLyrics = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SurfaceVariant,
-        ) {
+        MellowDialog("Letra", Icons.Filled.Article, { showLyrics = false }, accent = accent, scrollContent = false) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val song = lyrics
@@ -397,9 +394,9 @@ internal fun PlayerScreen(
                     song?.instrumental == true -> item { Text("Esta canción es instrumental.", color = Color.White) }
                     song != null && song.lines.isNotEmpty() -> {
                         itemsIndexed(song.lines) { index, line ->
-                            Text(line.text.ifBlank { "♪" }, style = MaterialTheme.typography.headlineSmall,
+                            Text(line.text.ifBlank { "♪" }, style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White.copy(alpha = if (index == active) 1f else 0.4f),
+                                color = if (index == active) accent else Color.White.copy(alpha = .68f),
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     if (state.durationMs > 0) onSeek((line.timeMs.toFloat() / state.durationMs).coerceIn(0f, 1f))
                                 })
@@ -554,14 +551,9 @@ private fun RelatedSongsSheet(
     LaunchedEffect(track.id) {
         songs = loadRelated(track)
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceVariant,
-    ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f)) {
-            Text("Canciones similares", Modifier.padding(horizontal = 20.dp),
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(track.title, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+    MellowDialog("Canciones similares", Icons.Filled.GraphicEq, onDismiss, scrollContent = false) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(track.title, Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
                 color = OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val results = songs
             when {
@@ -572,7 +564,7 @@ private fun RelatedSongsSheet(
                     Modifier.padding(20.dp), color = OnSurfaceVariant)
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
                     items(results, key = { it.id }) { song ->
-                        TrackListItem(track = song, onClick = { onPlay(song, results) })
+                        TrackListItem(track = song, horizontalPadding = 0.dp, onClick = { onPlay(song, results) })
                     }
                 }
             }

@@ -1,7 +1,6 @@
 package com.beatly.app.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +19,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -30,10 +30,11 @@ internal fun MellowDialog(
     onDismiss: () -> Unit,
     accent: Color = MaterialTheme.colorScheme.primary,
     dismissible: Boolean = true,
+    scrollContent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -42,27 +43,33 @@ internal fun MellowDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
-            modifier = Modifier.padding(16.dp).widthIn(max = 416.dp).fillMaxWidth()
-                .border(1.dp, accent.copy(alpha = .23f), shape),
-            shape = shape,
-            color = colors.surface,
-        ) {
-            Column(
-                Modifier.background(Brush.linearGradient(listOf(accent.copy(alpha = .13f), Color.Transparent)))
-                    .verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+        BoxWithConstraints(Modifier.padding(horizontal = 22.dp)) {
+            Surface(
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = maxHeight * .76f),
+                shape = shape,
+                color = colors.surface,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, Modifier.size(42.dp).background(accent.copy(alpha = .14f), CircleShape)
-                        .padding(9.dp), tint = accent)
-                    Text(title, Modifier.weight(1f).padding(horizontal = 12.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss, enabled = dismissible) {
-                        Icon(Icons.Filled.Close, "Cerrar", Modifier.size(21.dp))
+                Column(
+                    Modifier.background(Brush.verticalGradient(listOf(accent.copy(alpha = .09f), Color.Transparent)))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(32.dp).background(accent.copy(alpha = .13f), CircleShape)
+                            .padding(7.dp), tint = accent)
+                        Text(title, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = onDismiss, enabled = dismissible) {
+                            Icon(Icons.Filled.Close, "Cerrar", Modifier.size(19.dp))
+                        }
                     }
+                    HorizontalDivider(color = colors.onSurface.copy(alpha = .10f))
+                    val body = Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = 10.dp)
+                    Column(
+                        modifier = if (scrollContent) body.verticalScroll(rememberScrollState()) else body,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = content,
+                    )
                 }
-                content()
             }
         }
     }
@@ -81,7 +88,7 @@ internal fun ConfirmActionDialog(
     val colors = MaterialTheme.colorScheme
     val accent = if (destructive) colors.error else colors.primary
     MellowDialog(title, icon, onDismiss, accent) {
-        Text(description, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Text(description, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(
                 onClick = { onDismiss(); onConfirm() },

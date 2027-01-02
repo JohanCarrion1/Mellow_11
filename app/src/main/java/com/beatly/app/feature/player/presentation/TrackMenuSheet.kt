@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -54,7 +51,7 @@ import com.beatly.app.core.designsystem.Divider
 import com.beatly.app.core.designsystem.OnSurfaceVariant
 import com.beatly.app.core.designsystem.component.AddToPlaylistSheet
 import com.beatly.app.core.designsystem.component.ArtworkImage
-import com.beatly.app.core.designsystem.component.BeatlySheet
+import com.beatly.app.core.designsystem.component.MellowDialog
 import com.beatly.app.core.designsystem.component.DownloadTypeDialog
 import com.beatly.app.core.domain.model.DownloadType
 import com.beatly.app.core.domain.model.Track
@@ -90,15 +87,15 @@ fun TrackMenuSheet(
     }
 
     when (step) {
-        MenuStep.OPTIONS -> BeatlySheet("Opciones de canción", Icons.Filled.MoreHoriz, onDismiss) {
-            Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
+        MenuStep.OPTIONS -> MellowDialog("Opciones de canción", Icons.Filled.MoreHoriz, onDismiss) {
+            Column {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Dimens.SpaceMd),
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ArtworkImage(track.artworkUrl, track.title, Modifier.size(52.dp), cornerRadius = 4.dp)
+                    ArtworkImage(track.artworkUrl, track.title, Modifier.size(42.dp), cornerRadius = 10.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(track.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold,
+                        Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
                         Text(track.artist, style = MaterialTheme.typography.bodyMedium, color = OnSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -183,11 +180,11 @@ fun TrackMenuSheet(
 private fun MenuOption(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick)
-            .padding(horizontal = Dimens.SpaceLg, vertical = 14.dp),
+            .padding(horizontal = 6.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White)
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = Color.White,
-            modifier = Modifier.padding(start = Dimens.SpaceLg))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White,
+            modifier = Modifier.padding(start = 12.dp))
     }
 }

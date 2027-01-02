@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.outlined.Folder
@@ -26,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.beatly.app.core.designsystem.Background
 import com.beatly.app.core.designsystem.OnSurfaceVariant
 import com.beatly.app.core.designsystem.Primary
 import com.beatly.app.core.designsystem.Secondary
@@ -40,9 +37,9 @@ fun DownloadTypeDialog(
     description: String? = null,
     onSelect: (DownloadType) -> Unit,
 ) {
-    BeatlySheet("Descargar", Icons.Filled.Download, onDismiss, accent = Secondary) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    MellowDialog("Descargar", Icons.Filled.Download, onDismiss, accent = Secondary) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant) }
             DownloadOption(
                 icon = Icons.Outlined.Lock,
@@ -74,11 +71,11 @@ private fun DownloadOption(
         color = SurfaceVariant, shape = RoundedCornerShape(18.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).background(accent, RoundedCornerShape(13.dp)),
+                Modifier.size(36.dp).background(accent.copy(alpha = .12f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = null, tint = Background) }
+            ) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent) }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, color = accent)
+                Text(label, style = MaterialTheme.typography.titleSmall, color = accent)
                 Text(description, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
             }
         }

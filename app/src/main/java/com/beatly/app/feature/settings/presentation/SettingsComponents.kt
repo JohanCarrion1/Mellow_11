@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -37,7 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.beatly.app.core.designsystem.component.BeatlySheet
+import com.beatly.app.core.designsystem.component.MellowDialog
 
 @Composable
 internal fun SettingsFeatureCard(
@@ -182,9 +180,9 @@ internal fun <T> SettingsPicker(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    BeatlySheet(title, icon, onDismiss) {
+    MellowDialog(title, icon, onDismiss) {
         Column(
-            Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             options.forEach { option ->
@@ -192,7 +190,7 @@ internal fun <T> SettingsPicker(
                 val colors = MaterialTheme.colorScheme
                 Surface(
                     shape = RoundedCornerShape(17.dp),
-                    color = if (selected) colors.secondaryContainer else colors.surfaceVariant,
+                    color = if (selected) colors.primary.copy(alpha = .12f) else colors.surfaceVariant,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -203,7 +201,7 @@ internal fun <T> SettingsPicker(
                     ) {
                         RadioButton(selected, onClick = null)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(label(option), style = MaterialTheme.typography.titleMedium)
+                            Text(label(option), style = MaterialTheme.typography.titleSmall)
                             Text(
                                 description(option),
                                 style = MaterialTheme.typography.bodySmall,
