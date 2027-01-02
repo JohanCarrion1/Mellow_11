@@ -410,6 +410,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     state = playback.value,
                     onBack = { navController.popBackStack() },
                     onPlayPause = playerViewModel::playPause,
+                    onPlayLocalFile = playerViewModel::playLocalFile,
                     onNext = playerViewModel::next,
                     onPrevious = playerViewModel::previous,
                     onShuffleToggle = playerViewModel::toggleShuffle,

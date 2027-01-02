@@ -179,6 +179,10 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 val item = player.currentMediaItem ?: return
+                if (item.localConfiguration?.uri?.scheme == "content") {
+                    finishFailedPlayback(player, "No se pudo leer este archivo. Elige otro archivo de audio.")
+                    return
+                }
                 audioCache.forgetSourceCandidate(item.mediaId)
                 val known = registry[item.mediaId]
                     ?: item.localConfiguration?.uri?.toString()?.let(PlaybackRequest::decode)
@@ -268,7 +272,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun confirmSourceAfterPlayback(player: Player) {
-        val trackId = player.currentMediaItem?.mediaId ?: return
+        val item = player.currentMediaItem ?: return
+        if (item.localConfiguration?.uri?.scheme == "content") return
+        val trackId = item.mediaId
         val start = player.currentPosition
         sourceConfirmationJob?.cancel()
         sourceConfirmationJob = scope.launch {
@@ -286,6 +292,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun cacheCurrentTrack(player: Player) {
+        if (player.currentMediaItem?.localConfiguration?.uri?.scheme == "content") return
         val track = currentTrack(player) ?: return
         if (cacheJob?.isActive == true) return
         cacheJob = scope.launch {
@@ -428,7 +435,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun finishFailedPlayback(
         player: Player,
-        message: String = "No encontramos audio completo. Puedes reintentar esta canción.",
+        message: String = "El audio completo de esta canción no está disponible en Mellow.",
     ) {
         val trackId = player.currentMediaItem?.mediaId ?: return
         retryCounts.remove(trackId)

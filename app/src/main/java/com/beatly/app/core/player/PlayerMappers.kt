@@ -9,7 +9,7 @@ import com.beatly.app.core.domain.model.Track
 fun Track.toMediaItem(artistQueue: Boolean = false): MediaItem {
     val metadata = MediaMetadata.Builder()
         .setTitle(title)
-        .setArtist(artist)
+        .setArtist(displayArtist)
         .apply {
             artworkUrl?.takeIf { it.isNotBlank() }?.let { setArtworkUri(it.toUri()) }
             if (artistQueue) setExtras(Bundle().apply { putBoolean(ARTIST_QUEUE_EXTRA, true) })

@@ -12,7 +12,7 @@ object SearchRanker {
         val q = tokens(query)
         if (q.isEmpty() || tracks.isEmpty()) return tracks
         val significant = significantWords(q)
-        return relevant(query, tracks) { "${it.title} ${it.artist}" }
+        return relevant(query, tracks) { "${it.title} ${it.displayArtist}" }
             .map { track ->
                 RankedSong(track, exactSongPriority(track, q, query), score(track, q, significant, query))
             }
@@ -42,6 +42,9 @@ object SearchRanker {
             TrackMatcher.isMatch(query, track.title, name, track.artist)
         }
     }
+
+    internal fun isExactCreditedSong(query: String, track: Track): Boolean =
+        exactSongPriority(track, tokens(query), query) == 2
 
     private fun significantWords(words: List<String>) = words.filter { it !in STOP }.ifEmpty { words }
 
@@ -81,7 +84,7 @@ object SearchRanker {
         if (TrackNoise.isJunk(track, raw) || TrackNoise.isSecondary(track, raw)) return 0
         val title = tokens(TrackMatcher.canonicalTitle(track.title))
         if (title.isEmpty()) return 0
-        val credits = listOf(track.artist, TrackMatcher.primaryArtist(track.artist))
+        val credits = (listOf(track.displayArtist, track.artist, TrackMatcher.primaryArtist(track.artist)) + track.creditedArtistNames)
             .map { tokens(it.removeSuffix(" - Topic")) }
         val hasExactCredit = credits.any { artist ->
             artist.isNotEmpty() && (query == title + artist || query == artist + title ||
@@ -118,7 +121,7 @@ object SearchRanker {
     fun coverage(track: Track, significant: List<String>): Double {
         if (significant.isEmpty()) return 0.0
         val title = tokens(track.title)
-        val artist = tokens(track.artist)
+        val artist = tokens(track.displayArtist)
         val last = significant.size - 1
         var total = 0.0
         significant.forEachIndexed { i, token ->
@@ -174,6 +177,6 @@ object SearchRanker {
         "official", "oficial", "video", "videoclip", "audio", "lyrics", "lyric", "letra", "visualizer",
         "hd", "hq", "4k", "mv", "topic", "vevo", "ft", "feat", "featuring", "with", "con", "ingles", "espanol",
     )
-    private val STOP = setOf("de", "la", "el", "los", "las", "y", "en", "a", "the", "of", "and", "un", "una", "me", "mi", "tu", "te", "que", "por", "by")
-    private val CREDIT_CONNECTORS = listOf("de", "por", "by")
+    private val STOP = setOf("de", "la", "el", "los", "las", "y", "en", "a", "the", "of", "and", "un", "una", "me", "mi", "tu", "te", "que", "por", "by", "con", "feat", "ft")
+    private val CREDIT_CONNECTORS = listOf("de", "por", "by", "con", "feat", "ft")
 }

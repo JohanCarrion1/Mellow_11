@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.beatly.app.core.domain.model.Album
 import com.beatly.app.core.domain.model.Artist
 import com.beatly.app.core.domain.model.Track
+import com.beatly.app.core.domain.model.TrackSource
 import com.beatly.app.core.domain.repository.CatalogRepository
 import com.beatly.app.core.domain.util.networkResult
 import com.beatly.app.core.player.PlayerConnection
@@ -16,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +37,7 @@ data class PlayerInfo(
     val bio: String? = null,
     val album: Album? = null,
     val moreFromArtist: List<Track> = emptyList(),
+    val creditedArtistNames: List<String> = emptyList(),
 )
 
 class PlayerInfoViewModel(
@@ -48,12 +51,30 @@ class PlayerInfoViewModel(
     private var job: Job? = null
 
     fun load(track: Track?) {
-        if (track == null || _info.value.trackId == track.id) return
+        if (_info.value.trackId == track?.id) return
         job?.cancel()
-        _info.value = PlayerInfo(trackId = track.id, loading = true)
+        if (track == null) {
+            _info.value = PlayerInfo()
+            return
+        }
+        _info.value = PlayerInfo(trackId = track.id, loading = true, creditedArtistNames = track.creditedArtistNames)
         job = viewModelScope.launch {
+            launch loadCredits@{
+                val id = track.id.removePrefix("deezer:")
+                if (track.source != TrackSource.DEEZER || id == track.id || id.toLongOrNull()?.let { it > 0 } != true) return@loadCredits
+                val names = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+                    networkResult { catalog.track(id) }?.takeIf { it.id == track.id }?.creditedArtistNames
+                }.orEmpty()
+                if (names.isNotEmpty()) _info.update { current ->
+                    if (current.trackId == track.id) current.copy(creditedArtistNames = names) else current
+                }
+            }
             val result = withTimeoutOrNull(LOAD_TIMEOUT_MS) { fetch(track) }
-            _info.value = (result ?: PlayerInfo()).copy(trackId = track.id, loading = false)
+            _info.update { current ->
+                if (current.trackId == track.id) (result ?: PlayerInfo()).copy(
+                    trackId = track.id, creditedArtistNames = current.creditedArtistNames,
+                ) else current
+            }
         }
     }
 

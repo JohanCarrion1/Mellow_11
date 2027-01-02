@@ -1,5 +1,6 @@
 package com.beatly.app.feature.player.presentation
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beatly.app.core.data.download.DownloadManager
@@ -51,6 +52,8 @@ class PlayerViewModel(
     fun connect() = playerConnection.connect()
 
     fun playPause() = playerConnection.playPause()
+
+    fun playLocalFile(trackId: String, uri: Uri) = playerConnection.playLocalFile(trackId, uri)
 
     fun next() = playerConnection.next()
 

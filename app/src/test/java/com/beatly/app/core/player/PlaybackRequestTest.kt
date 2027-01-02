@@ -8,7 +8,7 @@ import org.junit.Test
 class PlaybackRequestTest {
     @Test fun queueDescriptorRetainsIdentityAndPreviewFlagAfterRestart() {
         val track = Track("deezer:12", "Corazón / Love?", "Álvaro", "https://preview", TrackSource.DEEZER,
-            durationSeconds = 240, previewOnly = true)
+            durationSeconds = 240, previewOnly = true, creditedArtistNames = listOf("Álvaro", "Ana", "Sofía"))
         assertEquals(track, PlaybackRequest.decode(PlaybackRequest.encode(track)))
     }
 

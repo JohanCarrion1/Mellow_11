@@ -1,5 +1,6 @@
 package com.beatly.app.core.data.repository
 
+import com.beatly.app.core.data.mapper.toTrack
 import com.beatly.app.core.data.remote.api.AppleMusicMetadataApi
 import com.beatly.app.core.data.remote.api.DeezerApi
 import com.beatly.app.core.data.remote.api.AppleRecording
@@ -13,9 +14,9 @@ import com.beatly.app.core.domain.model.Artist
 import com.beatly.app.core.domain.model.CatalogPlaylist
 import com.beatly.app.core.domain.model.Genre
 import com.beatly.app.core.domain.model.Track
-import com.beatly.app.core.domain.model.TrackSource
 import com.beatly.app.core.domain.repository.CatalogRepository
 import com.beatly.app.core.domain.util.ArtistFilter
+import com.beatly.app.core.domain.util.SearchRanker
 import com.beatly.app.core.domain.util.TrackMatcher
 import com.beatly.app.core.domain.util.networkResult
 import kotlinx.coroutines.async
@@ -62,8 +63,9 @@ internal class DeezerCatalogRepositoryImpl(
         val plain = async {
             networkResult { api.search(text, TRACK_SEARCH_SIZE, trackOffset(page)).data }.orEmpty()
         }
+        val songFields = if (page == 1) creditedSongQueries(text) else emptyList()
         val exact = if (page == 1 && text.isNotBlank()) {
-            exactTrackQueries(text).map { expression ->
+            exactTrackQueries(text, songFields).map { expression ->
                 async { networkResult { api.search(expression, PAGE_SIZE, null).data }.orEmpty() }
             }
         } else {
@@ -71,19 +73,50 @@ internal class DeezerCatalogRepositoryImpl(
         }
         val byId = LinkedHashMap<Long, DeezerTrackDto>()
         (exact.awaitAll().flatten() + plain.await()).forEach { row -> row.id?.let { byId.putIfAbsent(it, row) } }
-        byId.values.mapNotNull { it.toTrack() }
+        val tracks = byId.values.mapNotNull { it.toTrack() }
+        if (page != 1 || tracks.any { SearchRanker.isExactCreditedSong(text, it) }) return@coroutineScope tracks
+
+        // Search rows often omit featured artists. Verify only a few exact titles by catalogue ID.
+        val titles = songFields.mapTo(HashSet()) { (title, _) -> TrackMatcher.dedupeKey(title, "") }
+        val queryWords = SearchRanker.tokens(text)
+        val candidates = tracks.filter {
+            val words = SearchRanker.tokens(TrackMatcher.canonicalTitle(it.title))
+            TrackMatcher.dedupeKey(it.title, "") in titles ||
+                (words.size in 2 until queryWords.size && queryWords.windowed(words.size).contains(words))
+        }.take(SEARCH_CREDIT_LOOKUPS)
+        if (candidates.isEmpty()) return@coroutineScope tracks
+
+        val details = withTimeoutOrNull(SEARCH_CREDIT_TIMEOUT_MS) {
+            candidates.map { candidate ->
+                async {
+                    val found = track(candidate.id.removePrefix("deezer:"))?.takeIf { it.id == candidate.id }
+                    candidate.id to candidate.copy(
+                        creditedArtistIds = candidate.creditedArtistIds + found?.creditedArtistIds.orEmpty(),
+                        creditedArtistNames = found?.creditedArtistNames?.takeIf { it.isNotEmpty() } ?: candidate.creditedArtistNames,
+                    )
+                }
+            }.awaitAll().toMap()
+        }.orEmpty()
+        tracks.map { details[it.id] ?: it }
     }
 
-    private fun exactTrackQueries(text: String): List<String> {
+    private fun creditedSongQueries(text: String): List<Pair<String, String>> {
         val parts = text.split(CREDIT_DASH, limit = 3)
         val credit = CREDIT_CONNECTOR.matchEntire(text)
-        fun fields(title: String, artist: String): String =
-            "track:\"${title.replace("\"", "").trim()}\" artist:\"${artist.replace("\"", "").trim()}\""
+        val fields = when {
+            parts.size == 2 -> listOf(parts[0] to parts[1], parts[1] to parts[0])
+            credit != null -> listOf(credit.groupValues[1] to credit.groupValues[2])
+            else -> emptyList()
+        }
+        return fields.map { (title, artist) -> title.replace("\"", "").trim() to artist.replace("\"", "").trim() }
+            .filter { (title, artist) -> title.isNotBlank() && artist.isNotBlank() }
+    }
 
-        if (parts.size == 2) return listOf(fields(parts[0], parts[1]), fields(parts[1], parts[0]))
+    private fun exactTrackQueries(text: String, songFields: List<Pair<String, String>>): List<String> {
         val titleQuery = if ('"' in text) emptyList() else listOf("track:\"$text\"")
-        if (credit == null) return titleQuery
-        return listOf(fields(credit.groupValues[1], credit.groupValues[2])) + titleQuery
+        return (songFields.flatMap { (title, artist) ->
+            listOf("track:\"$title\" artist:\"$artist\"", "track:\"$title\"")
+        } + titleQuery).distinct()
     }
 
     private fun trackOffset(page: Int): Int? = (((page.coerceAtLeast(1)) - 1) * TRACK_SEARCH_SIZE).takeIf { it > 0 }
@@ -187,7 +220,7 @@ internal class DeezerCatalogRepositoryImpl(
                 albumRequests.withPermit {
                     val full = this@DeezerCatalogRepositoryImpl.track(track.id.removePrefix("deezer:"))
                     track.takeIf { full?.creditedArtistIds?.contains(artist.id) == true }
-                        ?.copy(creditedArtistIds = full?.creditedArtistIds.orEmpty())
+                        ?.copy(creditedArtistIds = full?.creditedArtistIds.orEmpty(), creditedArtistNames = full?.creditedArtistNames.orEmpty())
                 }
             }
         }.awaitAll().filterNotNull()
@@ -301,28 +334,9 @@ internal class DeezerCatalogRepositoryImpl(
         )
     }
 
-    private fun DeezerTrackDto.toTrack(): Track? {
-        val trackId = id ?: return null
-        return Track(
-            id = "deezer:$trackId",
-            title = title?.takeIf { it.isNotBlank() } ?: "Pista",
-            artist = artist?.name.orEmpty(),
-            audioUrl = preview?.takeIf { it.isNotBlank() }.orEmpty(),
-            source = TrackSource.DEEZER,
-            artworkUrl = album?.coverXl ?: album?.coverBig,
-            durationSeconds = duration,
-            album = album?.title,
-            popularity = rank,
-            previewOnly = true,
-            artistId = artist?.id?.toString(),
-            albumId = album?.id?.toString(),
-            creditedArtistIds = contributors.orEmpty().mapNotNullTo(mutableSetOf()) { it.id?.toString() },
-        )
-    }
-
     private companion object {
         val CREDIT_DASH = Regex("\\s+[-–—]\\s+")
-        val CREDIT_CONNECTOR = Regex("^(.+)\\s+(?:de|por|by)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        val CREDIT_CONNECTOR = Regex("^(.+)\\s+(?:de|por|by|con|feat\\.?|ft\\.?)\\s+(.+)$", RegexOption.IGNORE_CASE)
         const val PAGE_SIZE = 25
         const val TRACK_SEARCH_SIZE = 50
         const val TOP_TRACKS_LIMIT = 20
@@ -334,5 +348,7 @@ internal class DeezerCatalogRepositoryImpl(
         const val ALBUM_FETCH_CONCURRENCY = 6
         const val NAME_SEARCH_PAGES = 3
         const val COLLABORATION_LOOKUPS = 16
+        const val SEARCH_CREDIT_LOOKUPS = 5
+        const val SEARCH_CREDIT_TIMEOUT_MS = 2_500L
     }
 }

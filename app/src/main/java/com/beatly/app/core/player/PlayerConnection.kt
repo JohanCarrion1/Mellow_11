@@ -2,6 +2,8 @@ package com.beatly.app.core.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -338,6 +340,28 @@ class PlayerConnection(
         }
     }
 
+    fun playLocalFile(trackId: String, uri: Uri): Boolean {
+        val mediaController = controller ?: return false
+        val current = mediaController.currentMediaItem ?: return false
+        val track = registry[trackId] ?: return false
+        if (current.mediaId != trackId || uri.scheme != "content") return false
+
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // The picker may only grant read access for this session.
+        }
+        registerTracks(listOf(track.copy(localUri = uri.toString())))
+        val index = mediaController.currentMediaItemIndex
+        val localItem = current.buildUpon().setUri(uri).build()
+        recovery.state.value = null
+        mediaController.replaceMediaItem(index, localItem)
+        mediaController.seekTo(index, 0L)
+        mediaController.prepare()
+        mediaController.play()
+        return true
+    }
+
     fun next() {
         controller?.seekToNextMediaItem()
     }
@@ -546,7 +570,10 @@ class PlayerConnection(
         // Restore positions rather than track IDs: a listener can queue the same song twice.
         val startIndex = persisted.index.coerceIn(restored.indices)
         val items = restored.mapIndexed { index, track ->
-            track.toMediaItem(artistQueue = persisted.items[index].artistQueue)
+            val row = persisted.items[index]
+            val item = track.toMediaItem(artistQueue = row.artistQueue)
+            if (row.uri == track.localUri && row.uri.startsWith("content:")) item.buildUpon().setUri(row.uri).build()
+            else item
         }.toMutableList()
         if (mediaController.shuffleModeEnabled) {
             val restoredOrder = persisted.shuffleOrder

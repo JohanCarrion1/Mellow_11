@@ -5,6 +5,7 @@ import com.beatly.app.core.data.remote.api.AppleRecording
 import com.beatly.app.core.data.remote.api.AppleTrackSearch
 import com.beatly.app.core.data.remote.api.DeezerApi
 import com.beatly.app.core.domain.model.Artist
+import com.beatly.app.core.domain.util.SearchRanker
 import com.beatly.app.core.data.remote.dto.*
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -30,6 +31,28 @@ class ArtistCatalogTest {
         assertEquals("deezer:1", catalog.searchTracks("El cielo está nublado de Alicia Delgado").single().id)
         assertEquals("deezer:1", catalog.searchTracks("Alicia Delgado — El cielo está nublado").single().id)
         assertTrue(catalog.searchTracks("El cielo está nublado de Alicia Delgado", page = 2).isEmpty())
+    }
+
+    @Test fun aSongCanBeFoundByAnArtistCreditedOnlyOnItsDetailPage() = runTest {
+        val main = DeezerArtistDto(2, "Sebastián Yatra", "Main")
+        val listed = DeezerTrackDto(id = 1, title = "Canción de ejemplo", artist = main)
+        val catalog = DeezerCatalogRepositoryImpl(api { method, args -> when (method) {
+            "search" -> DeezerSearchResponse(if (args[0] == "track:\"Canción de ejemplo\"") listOf(listed) else emptyList())
+            "track" -> listed.copy(contributors = listOf(
+                main,
+                DeezerArtistDto(3, "Maluma", "Featured"),
+                DeezerArtistDto(4, "Morat"),
+                DeezerArtistDto(3, "Maluma"),
+                DeezerArtistDto(5, "Compositor", "Composer"),
+            ))
+            else -> error(method)
+        } })
+        val query = "Canción de ejemplo con Morat"
+        val result = SearchRanker.rank(query, catalog.searchTracks(query)).single()
+        assertEquals("Sebastián Yatra", result.artist)
+        assertEquals("Sebastián Yatra, Maluma, Morat", result.displayArtist)
+        assertTrue(SearchRanker.isExactCreditedSong(query, result))
+        assertTrue(SearchRanker.rank("Canción de ejemplo con Compositor", listOf(result)).isEmpty())
     }
 
     @Test fun albumsWithoutArtistFieldStillContributeSongsAndArtwork() = runTest {

@@ -29,6 +29,7 @@ data class DeezerTrackDto(
 data class DeezerArtistDto(
     @SerialName("id") val id: Long? = null,
     @SerialName("name") val name: String? = null,
+    @SerialName("role") val role: String? = null,
 )
 
 @Serializable

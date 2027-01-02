@@ -1,7 +1,7 @@
 package com.beatly.app.core.data.source
 
 import com.beatly.app.core.data.remote.api.DeezerApi
-import com.beatly.app.core.data.remote.dto.DeezerTrackDto
+import com.beatly.app.core.data.mapper.toTrack
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.model.TrackSource
 import com.beatly.app.core.domain.source.SearchSource
@@ -28,26 +28,7 @@ class DeezerSource(
         return response.data.mapNotNull { it.toTrack() }
     }
 
-    private fun DeezerTrackDto.toTrack(): Track? {
-        val trackId = id ?: return null
-        return Track(
-            id = "deezer:$trackId",
-            title = title?.takeIf { it.isNotBlank() } ?: DEFAULT_TITLE,
-            artist = artist?.name.orEmpty(),
-            audioUrl = preview?.takeIf { it.isNotBlank() }.orEmpty(),
-            source = TrackSource.DEEZER,
-            artworkUrl = album?.coverXl ?: album?.coverBig,
-            durationSeconds = duration,
-            album = album?.title,
-            popularity = rank,
-            previewOnly = true,
-            artistId = artist?.id?.toString(),
-            albumId = album?.id?.toString(),
-        )
-    }
-
     private companion object {
         const val PAGE_SIZE = 25
-        const val DEFAULT_TITLE = "Pista"
     }
 }

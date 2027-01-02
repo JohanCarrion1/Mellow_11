@@ -105,7 +105,8 @@ fun PlayerInfoSection(
         if (track != null) {
             InfoCard("Créditos") {
                 CreditRow("Título", track.title)
-                CreditRow("Artista", track.artist)
+                val names = info.creditedArtistNames.joinToString(", ").ifBlank { track.displayArtist }
+                CreditRow("Intérpretes", names)
                 (info.album?.title ?: track.album)?.let { CreditRow("Álbum", it) }
                 info.album?.releaseDate?.takeIf { it.isNotBlank() }?.let { CreditRow("Lanzamiento", it) }
                 track.durationSeconds?.let { CreditRow("Duración", com.beatly.app.core.common.formatDuration(it)) }

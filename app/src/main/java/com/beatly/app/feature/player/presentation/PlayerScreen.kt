@@ -1,7 +1,11 @@
 package com.beatly.app.feature.player.presentation
 
 import android.animation.ValueAnimator
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.beatly.app.core.designsystem.component.MellowDialog
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -44,7 +48,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -55,7 +58,6 @@ import com.beatly.app.core.designsystem.*
 import com.beatly.app.core.designsystem.component.*
 import com.beatly.app.core.domain.model.DownloadType
 import com.beatly.app.core.domain.model.Track
-import com.beatly.app.core.domain.util.OfficialSongPage
 import com.beatly.app.core.player.PlayerUiState
 import com.beatly.app.core.player.RepeatMode
 import com.beatly.app.core.player.SleepTimerState
@@ -76,6 +78,7 @@ internal fun PlayerScreen(
     onSleepAtEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onPlayPause: () -> Unit = {},
+    onPlayLocalFile: (String, Uri) -> Boolean,
     onNext: () -> Unit = {},
     onPrevious: () -> Unit = {},
     onShuffleToggle: () -> Unit = {},
@@ -99,8 +102,18 @@ internal fun PlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
-    var showDownloadDialog by remember { mutableStateOf(false) }
+    var fileTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectAudioFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val trackId = fileTrackId
+        fileTrackId = null
+        if (uri != null && (trackId == null || !onPlayLocalFile(trackId, uri))) {
+            Toast.makeText(context, "No se pudo reproducir el archivo para esta canción.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val currentInfo = info.takeIf { it.trackId == state.mediaId } ?: PlayerInfo()
+    val displayArtist = currentInfo.creditedArtistNames.joinToString(", ")
+        .ifBlank { state.currentTrack?.displayArtist ?: state.artist.orEmpty() }
+    var showDownloadDialog by remember(state.mediaId) { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showLyrics by remember(state.mediaId) { mutableStateOf(false) }
     var showRelated by remember(state.mediaId) { mutableStateOf(false) }
@@ -112,7 +125,7 @@ internal fun PlayerScreen(
         if (!state.hasCurrent) return@LaunchedEffect
         lyricsLoading = true
         try {
-            lyrics = LyricsClient.load(state.artist.orEmpty(), state.title.orEmpty(), state.currentTrack?.album,
+            lyrics = LyricsClient.load(state.currentTrack?.artist ?: state.artist.orEmpty(), state.title.orEmpty(), state.currentTrack?.album,
                 duration, File(context.filesDir, "lyrics"))
         } finally { lyricsLoading = false }
     }
@@ -128,9 +141,6 @@ internal fun PlayerScreen(
     val buffering = state.isBuffering && state.playWhenReady
     val pausable = state.isPlaying || buffering
     val playbackError = state.errorMessage
-    val officialPage = remember(state.currentTrack, playbackError) {
-        if (playbackError == null) null else state.currentTrack?.let { OfficialSongPage.forTrack(it) }
-    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -211,11 +221,9 @@ internal fun PlayerScreen(
                             modifier = Modifier.basicMarquee(),
                         )
                         Text(
-                            state.artist.orEmpty(),
+                            displayArtist,
                             style = MaterialTheme.typography.titleMedium,
                             color = OnSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     IconButton(onClick = onToggleLike, enabled = state.hasCurrent) {
@@ -268,15 +276,17 @@ internal fun PlayerScreen(
                 if (playbackError != null) {
                     Text(playbackError, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                    if (officialPage != null) {
+                    state.currentTrack?.let { track ->
                         TextButton(onClick = {
+                            fileTrackId = track.id
                             try {
-                                uriHandler.openUri(officialPage.url)
-                            } catch (_: IllegalArgumentException) {
-                                Toast.makeText(context, "No se pudo abrir ${officialPage.service}.", Toast.LENGTH_SHORT).show()
+                                selectAudioFile.launch(arrayOf("audio/*"))
+                            } catch (_: ActivityNotFoundException) {
+                                fileTrackId = null
+                                Toast.makeText(context, "El selector de archivos no está disponible.", Toast.LENGTH_SHORT).show()
                             }
                         }) {
-                            Text(if (officialPage.service == "Deezer") "Abrir en Deezer" else "Buscar en YouTube Music", color = accent)
+                            Text("Elegir archivo de audio", color = accent)
                         }
                     }
                 } else if (state.isRecovering) {
@@ -332,7 +342,7 @@ internal fun PlayerScreen(
                 PlayerAction("Compartir", Icons.Filled.Share, Modifier.weight(1f), state.hasCurrent, accent) {
                     val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, "${state.title.orEmpty()} — ${state.artist.orEmpty()}")
+                        putExtra(android.content.Intent.EXTRA_TEXT, "${state.title.orEmpty()} — $displayArtist")
                     }
                     context.startActivity(android.content.Intent.createChooser(share, "Compartir canción"))
                 }
@@ -364,7 +374,7 @@ internal fun PlayerScreen(
             }.orEmpty() }
             PlayerInfoSection(
                 state = state,
-                info = info,
+                info = currentInfo,
                 lyricPreview = preview,
                 onOpenLyrics = { showLyrics = true },
                 onOpenQueue = onQueueClick,
