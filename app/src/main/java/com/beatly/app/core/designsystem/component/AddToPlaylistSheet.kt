@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
@@ -37,12 +39,10 @@ internal fun AddToPlaylistSheet(
     track: Track,
     playlists: List<PlaylistMembership>?,
     liked: Boolean,
-    startCreating: Boolean,
     onDismiss: () -> Unit,
     onSave: suspend (Map<Long, Boolean>, Boolean?) -> Unit,
     onCreate: suspend (String, Track?) -> Long,
 ) {
-    var directCreate by rememberSaveable(track.id) { mutableStateOf(startCreating) }
     var creating by rememberSaveable(track.id) { mutableStateOf(false) }
     var search by rememberSaveable(track.id) { mutableStateOf("") }
     var sortByName by rememberSaveable(track.id) { mutableStateOf(false) }
@@ -65,81 +65,101 @@ internal fun AddToPlaylistSheet(
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    if (directCreate || creating) {
+    if (creating) {
         PlaylistCreationCard(
             track = track, saving = saving, error = error,
             onDismiss = {
-                if (directCreate) onDismiss() else creating = false
+                creating = false
                 error = null
             },
-            onChooseExisting = if (directCreate) ({ directCreate = false; error = null }) else null,
             onConfirm = { name, firstTrack, style -> save {
                 style.store(context, onCreate(name, firstTrack))
-                if (directCreate) onDismiss() else creating = false
+                creating = false
                 search = ""
             } },
         )
         return
     }
 
-    BeatlySheet("Guardada en", Icons.AutoMirrored.Filled.PlaylistAdd,
-        onDismiss = { if (!saving) onDismiss() }, accent = Primary) {
-        Column(Modifier.navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(track.artworkUrl, track.title, Modifier.size(46.dp), cornerRadius = 10.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = OnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = { creating = true; error = null }, enabled = !saving) { Text("Nueva playlist") }
-            }
-            val savedFavorite = favorite ?: liked
-            MembershipRow("Tus me gusta", null, null, Icons.Filled.Favorite, savedFavorite, !saving) {
-                favorite = (!savedFavorite).takeUnless { it == liked }
-            }
-            val list = playlists.orEmpty()
-            if (list.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        search, { search = it }, modifier = Modifier.weight(1f), singleLine = true,
-                        placeholder = { Text("Buscar playlist") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    )
-                    FilterChip(selected = sortByName, onClick = { sortByName = !sortByName },
-                        label = { Text("A–Z") })
-                }
-            }
-            val query = TrackMatcher.normalize(search)
-            val filtered = list.filter { TrackMatcher.normalize(it.name).contains(query) }
-            val visible = if (sortByName) filtered.sortedBy { TrackMatcher.normalize(it.name) } else filtered
-            LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (visible.isEmpty()) item {
-                    Text(
-                        when {
-                            playlists == null -> "Cargando tus playlists…"
-                            list.isEmpty() -> "Todavía no tienes playlists."
-                            else -> "No hay coincidencias."
-                        },
-                        modifier = Modifier.padding(vertical = 10.dp), color = OnSurfaceVariant,
-                    )
-                }
-                items(visible, key = { it.id }) { playlist ->
-                    val saved = changes[playlist.id] ?: playlist.containsTrack
-                    val detail = if (playlist.trackCount == 1) "1 canción" else "${playlist.trackCount} canciones"
-                    MembershipRow(playlist.name, detail, playlist.artworkUrl, Icons.AutoMirrored.Filled.PlaylistPlay, saved, !saving) {
-                        changes = if ((!saved) == playlist.containsTrack) changes - playlist.id
-                        else changes + (playlist.id to !saved)
+    val list = playlists.orEmpty()
+    val visible = remember(list, search, sortByName) {
+        val query = TrackMatcher.normalize(search)
+        val filtered = if (query.isEmpty()) list else list.filter { TrackMatcher.normalize(it.name).contains(query) }
+        if (sortByName) filtered.sortedBy { TrackMatcher.normalize(it.name) } else filtered
+    }
+    Dialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(20.dp).widthIn(max = 440.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = SurfaceVariant,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Añadir a playlist", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onDismiss, enabled = !saving) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cerrar")
                     }
                 }
+                LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ArtworkImage(track.artworkUrl, track.title, Modifier.size(46.dp), cornerRadius = 10.dp)
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium)
+                                Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = OnSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { creating = true; error = null }, enabled = !saving) { Text("Nueva playlist") }
+                        }
+                        val savedFavorite = favorite ?: liked
+                        MembershipRow("Tus me gusta", null, null, Icons.Filled.Favorite, savedFavorite, !saving) {
+                            favorite = (!savedFavorite).takeUnless { it == liked }
+                        }
+                    }
+                    if (list.size > 5 || search.isNotEmpty()) item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                search, { search = it }, modifier = Modifier.weight(1f), singleLine = true,
+                                placeholder = { Text("Buscar playlist") },
+                                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            )
+                            FilterChip(selected = sortByName, onClick = { sortByName = !sortByName },
+                                label = { Text("A–Z") })
+                        }
+                    }
+                    if (visible.isEmpty()) item {
+                        Text(
+                            when {
+                                playlists == null -> "Cargando tus playlists…"
+                                list.isEmpty() -> "Todavía no tienes playlists."
+                                else -> "No hay coincidencias."
+                            },
+                            modifier = Modifier.padding(vertical = 10.dp), color = OnSurfaceVariant,
+                        )
+                    }
+                    items(visible, key = { it.id }) { playlist ->
+                        val saved = changes[playlist.id] ?: playlist.containsTrack
+                        val detail = if (playlist.trackCount == 1) "1 canción" else "${playlist.trackCount} canciones"
+                        MembershipRow(playlist.name, detail, playlist.artworkUrl, Icons.AutoMirrored.Filled.PlaylistPlay, saved, !saving) {
+                            changes = if ((!saved) == playlist.containsTrack) changes - playlist.id
+                            else changes + (playlist.id to !saved)
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = { save { onSave(changes, favorite); onDismiss() } }, enabled = !saving && playlists != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Background),
+                ) { Text(if (saving) "Guardando…" else "Listo") }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                onClick = { save { onSave(changes, favorite); onDismiss() } }, enabled = !saving && playlists != null,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Background),
-            ) { Text(if (saving) "Guardando…" else "Listo") }
         }
     }
 }

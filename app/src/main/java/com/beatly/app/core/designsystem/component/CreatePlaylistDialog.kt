@@ -79,7 +79,6 @@ fun CreatePlaylistDialog(onConfirm: (Long) -> Unit, onDismiss: () -> Unit, initi
 internal fun PlaylistCreationCard(
     onConfirm: (String, Track?, PlaylistStyle) -> Unit,
     extra: Int = 0,
-    onChooseExisting: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     track: Track? = null,
     saving: Boolean = false,
@@ -176,11 +175,6 @@ internal fun PlaylistCreationCard(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Background),
                 ) { Text(if (saving) "Guardando…" else "Crear playlist") }
-                if (onChooseExisting != null) {
-                    TextButton(onClick = onChooseExisting, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-                        Text("Elegir playlist existente", color = Primary)
-                    }
-                }
             }
         }
     }
