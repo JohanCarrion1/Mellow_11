@@ -90,6 +90,14 @@ class PlayableResolverTest {
         assertEquals(0L, testScheduler.currentTime)
     }
 
+    @Test fun anUnrequestedMedleyIsRejectedBeforeTestingItsAudio() = runTest {
+        val alternate = candidate().copy(title = "Hello | Medley")
+        var verified = false
+        val resolver = PlayableResolver({ verified = true; true })
+        assertNull(resolver.resolve(wanted, emptyList(), listOf({ alternate })))
+        assertFalse(verified)
+    }
+
     @Test fun aSlowSourceDoesNotDelayTheWinner() = runTest {
         var cancelled = false
         val result = PlayableResolver({ true }).resolve(wanted, emptyList(), listOf(

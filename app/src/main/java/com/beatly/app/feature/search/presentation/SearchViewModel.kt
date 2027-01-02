@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -70,11 +71,13 @@ class SearchViewModel(
 
     private var searchJob: Job? = null
     private var moreJob: Job? = null
+    private var artistPlaybackJob: Job? = null
 
     fun onQueryChange(query: String) {
         _uiState.update { it.copy(query = query) }
         searchJob?.cancel()
         moreJob?.cancel()
+        artistPlaybackJob?.cancel()
 
         if (query.isBlank()) {
             _uiState.update {
@@ -114,6 +117,7 @@ class SearchViewModel(
         if (query.isBlank()) return
         searchJob?.cancel()
         moreJob?.cancel()
+        artistPlaybackJob?.cancel()
         searchJob = viewModelScope.launch { runSearch(query) }
     }
 
@@ -135,16 +139,12 @@ class SearchViewModel(
     }
 
     fun play(track: Track) {
-        // Resolution happens inside PlayerConnection so playback starts on the very first tap.
         val state = _uiState.value
-        val queue = state.visibleTracks.ifEmpty { listOf(track) }
-        val origin = PlaySource("Buscar", "\"${state.query.trim()}\" en Buscar")
-        if (state.heroArtist != null) {
-            // Artist search: keep playing that artist; autoplay takes over afterwards.
-            playerConnection.playArtist(track, queue, origin)
+        if (state.heroArtist != null || state.heroSongs.isNotEmpty()) {
+            playArtistSelection(track)
         } else {
-            // A single song: continue with similar music, not with unrelated search results.
-            playerConnection.playRadio(track, queue, origin)
+            artistPlaybackJob?.cancel()
+            playerConnection.playRadio(track, state.visibleTracks, PlaySource("Buscar", "\"${state.query.trim()}\" en Buscar"))
         }
     }
 
@@ -235,6 +235,7 @@ class SearchViewModel(
                             isLoading = false,
                             isLoadingMore = false,
                             tracks = if (onlyArtist) byName else merged,
+                            heroSongs = if (onlyArtist) byName else emptyList(),
                             artists = SearchRanker.relevant(query, foundArtists, Artist::name),
                             albums = SearchRanker.relevant(query, foundAlbums) { "${it.title} ${it.artistName.orEmpty()}" },
                             playlists = SearchRanker.relevant(query, foundPlaylists, CatalogPlaylist::title),
@@ -321,17 +322,21 @@ class SearchViewModel(
     private fun List<Track>.distinctSongs(): List<Track> =
         distinctBy { TrackMatcher.dedupeKey(it.title, it.artist) }.distinctBy { it.id }
 
-    /** Reproduce TODAS las canciones del artista encontrado (como YouTube Music). */
-    fun playArtist() {
-        val queue = _uiState.value.heroSongs.ifEmpty { _uiState.value.tracks }
-        if (queue.isEmpty()) return
-        playerConnection.setQueue(queue, 0)
-    }
+    fun playArtist() = playArtistSelection()
 
-    /** Igual que el botón "Aleatorio" de YouTube Music: arranca en una canción al azar. */
-    fun shuffleArtist() {
-        val queue = _uiState.value.heroSongs.ifEmpty { _uiState.value.tracks }
-        playerConnection.shuffleQueue(queue)
+    fun shuffleArtist() = playArtistSelection(shuffle = true)
+
+    private fun playArtistSelection(track: Track? = null, shuffle: Boolean = false) {
+        artistPlaybackJob?.cancel()
+        val initial = _uiState.value
+        artistPlaybackJob = viewModelScope.launch {
+            val ready = uiState.first { it.query != initial.query || !it.isLoadingMore }
+            if (ready.query != initial.query || ready.heroArtist?.id != initial.heroArtist?.id) return@launch
+            val songs = ready.heroSongs
+            val origin = PlaySource("Artista", ready.heroArtist?.name ?: ready.query.trim())
+            if (shuffle) playerConnection.shuffleArtist(songs, origin)
+            else (track ?: songs.firstOrNull())?.let { playerConnection.playArtist(it, songs, origin) }
+        }
     }
 
     private companion object {

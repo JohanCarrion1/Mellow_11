@@ -170,13 +170,18 @@ class PlayerConnection(
         }
     }
 
-    fun shuffleQueue(tracks: List<Track>) {
+    fun shuffleQueue(tracks: List<Track>) = startShuffledQueue(tracks)
+
+    fun shuffleArtist(tracks: List<Track>, origin: PlaySource? = null) =
+        startShuffledQueue(tracks, origin, artistQueue = true)
+
+    private fun startShuffledQueue(tracks: List<Track>, origin: PlaySource? = null, artistQueue: Boolean = false) {
         if (tracks.isEmpty()) return
         val startIndex = tracks.indices.random()
         withController(replacesQueue = true) { mediaController ->
             mediaController.shuffleModeEnabled = true
             scope.launch { userPreferences.setShuffle(true) }
-            setQueueInternal(mediaController, tracks, startIndex)
+            setQueueInternal(mediaController, tracks, startIndex, origin, artistQueue)
         }
     }
 
@@ -186,7 +191,10 @@ class PlayerConnection(
      */
     fun playArtist(track: Track, songs: List<Track>, origin: PlaySource? = null) {
         val start = songs.indexOfFirst { it.id == track.id }
-        setQueue(if (start < 0) listOf(track) + songs else songs.drop(start) + songs.take(start), 0, origin)
+        val queue = if (start < 0) listOf(track) + songs else songs.drop(start) + songs.take(start)
+        withController(replacesQueue = true) { mediaController ->
+            setQueueInternal(mediaController, queue, 0, origin, artistQueue = true)
+        }
     }
 
     /**
@@ -246,6 +254,18 @@ class PlayerConnection(
             }
             // In shuffle mode earlier rows can still come next, so the radio replaces them too.
             if (mediaController.shuffleModeEnabled && current > 0) mediaController.removeMediaItems(0, current)
+            val item = mediaController.currentMediaItem
+            if (item?.isFromArtistQueue == true) {
+                val extras = Bundle().apply {
+                    item.mediaMetadata.extras?.let(::putAll)
+                    remove(ARTIST_QUEUE_EXTRA)
+                }
+                val metadata = item.mediaMetadata.buildUpon().setExtras(extras).build()
+                mediaController.replaceMediaItem(
+                    mediaController.currentMediaItemIndex,
+                    item.buildUpon().setMediaMetadata(metadata).build(),
+                )
+            }
             mediaController.play()
         }
     }
@@ -267,13 +287,14 @@ class PlayerConnection(
         tracks: List<Track>,
         startIndex: Int,
         origin: PlaySource? = null,
+        artistQueue: Boolean = false,
     ) {
         _state.update { it.copy(errorMessage = null, source = origin) }
         val selected = tracks[startIndex.coerceIn(tracks.indices)]
         val queue = tracks.distinctForQueue(selected)
         val index = queue.indexOfFirst { it.id == selected.id }
         registerTracks(queue)
-        mediaController.setMediaItems(queue.map { it.toMediaItem() }, index, 0L)
+        mediaController.setMediaItems(queue.map { it.toMediaItem(artistQueue) }, index, 0L)
         mediaController.prepare()
         mediaController.play()
     }
@@ -481,6 +502,7 @@ class PlayerConnection(
                 uri = uri,
                 artwork = metadata.artworkUri?.toString(),
                 track = known ?: PlaybackRequest.decode(uri),
+                artistQueue = item.isFromArtistQueue,
             )
         }
         if (items.isEmpty()) return
@@ -516,7 +538,8 @@ class PlayerConnection(
         val queue = restored.distinctForQueue(selected)
         val indexes = queue.mapIndexed { index, track -> track.id to index }.toMap()
         val startIndex = indexes.getValue(selected.id)
-        val items = queue.map { it.toMediaItem() }.toMutableList()
+        val artistQueueIds = persisted.items.filter { it.artistQueue }.mapTo(HashSet()) { it.id }
+        val items = queue.map { it.toMediaItem(artistQueue = it.id in artistQueueIds) }.toMutableList()
         if (mediaController.shuffleModeEnabled) {
             val restoredOrder = persisted.shuffleOrder
                 ?.mapNotNull { restored.getOrNull(it)?.id?.let(indexes::get) }
@@ -525,7 +548,10 @@ class PlayerConnection(
             if (restoredOrder != null) {
                 val first = items.first()
                 val metadata = first.mediaMetadata.buildUpon().setExtras(
-                    Bundle().apply { putIntArray(SHUFFLE_ORDER_EXTRA, restoredOrder.toIntArray()) },
+                    Bundle().apply {
+                        first.mediaMetadata.extras?.let(::putAll)
+                        putIntArray(SHUFFLE_ORDER_EXTRA, restoredOrder.toIntArray())
+                    },
                 ).build()
                 items[0] = first.buildUpon().setMediaMetadata(metadata).build()
             }
@@ -578,6 +604,7 @@ internal data class PersistedTrack(
     val uri: String,
     val artwork: String? = null,
     val track: Track? = null,
+    val artistQueue: Boolean = false,
 )
 
 @Serializable

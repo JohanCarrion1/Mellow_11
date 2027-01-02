@@ -137,6 +137,7 @@ class RadioController(
         if (job?.isActive == true || (!force && !needsMore())) return
         job = scope.launch {
             if (!preferences.autoplayEnabled.first()) return@launch
+            if (!force && !needsMore()) return@launch
             val current = player.currentMediaItem ?: return@launch
             val requestedGeneration = queueGeneration
             val key = current.mediaId + "#" + player.mediaItemCount
@@ -213,6 +214,9 @@ class RadioController(
         if (!player.canContinueWithRadio(autoplayOn)) return false
         // Do not spend data on a restored queue that is still paused.
         if (!player.playWhenReady) return false
+        if (player.currentMediaItem?.isFromArtistQueue == true) {
+            return player.playbackState == Player.STATE_ENDED && !player.hasNextMediaItem()
+        }
         val timeline = player.currentTimeline
         var index = player.currentMediaItemIndex
         var upcoming = 0

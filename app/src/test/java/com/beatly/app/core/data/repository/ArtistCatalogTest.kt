@@ -16,6 +16,22 @@ class ArtistCatalogTest {
         DeezerApi::class.java.classLoader, arrayOf(DeezerApi::class.java),
     ) { _, method, args -> block(method.name, args ?: emptyArray()) } as DeezerApi
 
+    @Test fun preciseTitleAndArtistSearchFindsMetadataMissingFromFreeText() = runTest {
+        val catalog = DeezerCatalogRepositoryImpl(api { method, args ->
+            check(method == "search")
+            when (args[0]) {
+                "track:\"El cielo está nublado\" artist:\"Alicia Delgado\"" -> DeezerSearchResponse(listOf(
+                    DeezerTrackDto(id = 1, title = "El Cielo Está Nublado", artist = DeezerArtistDto(2, "Alicia Delgado")),
+                ))
+                else -> DeezerSearchResponse()
+            }
+        })
+
+        assertEquals("deezer:1", catalog.searchTracks("El cielo está nublado de Alicia Delgado").single().id)
+        assertEquals("deezer:1", catalog.searchTracks("Alicia Delgado — El cielo está nublado").single().id)
+        assertTrue(catalog.searchTracks("El cielo está nublado de Alicia Delgado", page = 2).isEmpty())
+    }
+
     @Test fun albumsWithoutArtistFieldStillContributeSongsAndArtwork() = runTest {
         val repository = DeezerCatalogRepositoryImpl(api { method, _ -> when (method) {
             "artistTop" -> DeezerTrackListResponse()

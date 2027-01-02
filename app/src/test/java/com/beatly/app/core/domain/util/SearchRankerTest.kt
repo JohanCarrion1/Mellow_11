@@ -43,6 +43,23 @@ class SearchRankerTest {
         assertEquals("Reik", ranked.first().artist)
     }
 
+    @Test fun exactSpanishTitleAndArtistWinOverPopularSimilarVersions() {
+        val original = t("El Cielo Está Nublado", "Alicia Delgado", pop = 20)
+        val withExtraTitle = t("El Cielo Esta Nublado Otra Vez", "Alicia Delgado", pop = 1_000_000)
+        val live = t("El Cielo Esta Nublado | En vivo", "Alicia Delgado", pop = 1_000_000)
+        val cover = t("El Cielo Está Nublado (Cover)", "Alicia Delgado Tributo", pop = 1_000_000)
+        val sameTitle = t("El Cielo Está Nublado", "Otro Artista", pop = 1_000_000)
+        val results = listOf(withExtraTitle, live, cover, sameTitle, original)
+
+        for (query in listOf("el cielo esta nublado de alicia delgado", "Alicia Delgado — El Cielo Está Nublado",
+            "el cielo esta nublado por alicia delgado")) {
+            val ranked = SearchRanker.rank(query, results)
+            assertEquals(original, ranked.first())
+            assertFalse(sameTitle in ranked)
+        }
+        assertEquals(live, SearchRanker.rank("El Cielo Está Nublado En Vivo Alicia Delgado", results).first())
+    }
+
     @Test fun covers_karaoke_and_remixes_go_after_the_original() {
         val results = listOf(
             t("Despacito (Karaoke Version)", "Karaoke Hits", 800_000),

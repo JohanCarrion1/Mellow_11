@@ -11,12 +11,14 @@ import com.beatly.app.core.domain.repository.MusicRepository
 import com.beatly.app.core.domain.util.ArtistFilter
 import com.beatly.app.core.domain.util.TrackMatcher
 import com.beatly.app.core.domain.util.networkResult
+import com.beatly.app.core.player.PlaySource
 import com.beatly.app.core.player.PlayerConnection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -43,11 +45,13 @@ class ArtistViewModel(
 
     private var loadedId: String? = null
     private var loadJob: Job? = null
+    private var artistPlaybackJob: Job? = null
 
     fun load(artistId: String) {
         if (loadedId == artistId) return
         loadedId = artistId
         loadJob?.cancel()
+        artistPlaybackJob?.cancel()
         _uiState.value = ArtistUiState(isLoading = true)
 
         loadJob = viewModelScope.launch {
@@ -86,17 +90,30 @@ class ArtistViewModel(
         }.distinctBy(Track::id).take(MAX_VIDEOS).toList()
     }
 
-    /** All of the artist's songs play, starting at [track], before anything else is added. */
-    fun play(track: Track, queue: List<Track>) = playerConnection.playArtist(track, queue)
+    fun play(track: Track) = playSelection(track)
 
-    /** Botón "Reproducir" del artista (estilo YouTube Music): lanza todas sus canciones. */
-    fun playAll(queue: List<Track>) {
-        if (queue.isEmpty()) return
-        playerConnection.setQueue(queue, 0)
+    fun playVideo(track: Track, videos: List<Track>) {
+        artistPlaybackJob?.cancel()
+        playerConnection.playArtist(track, videos)
     }
 
-    /** Botón "Aleatorio": toda la discografía en orden al azar. */
-    fun shuffleAll(queue: List<Track>) = playerConnection.shuffleQueue(queue)
+    fun playAll() = playSelection()
+
+    fun shuffleAll() = playSelection(shuffle = true)
+
+    private fun playSelection(track: Track? = null, shuffle: Boolean = false) {
+        artistPlaybackJob?.cancel()
+        val artistId = _uiState.value.artist?.id ?: return
+        artistPlaybackJob = viewModelScope.launch {
+            val ready = uiState.first { it.artist?.id != artistId || !it.isLoadingSongs }
+            val artist = ready.artist?.takeIf { it.id == artistId } ?: return@launch
+            val origin = PlaySource("Artista", artist.name)
+            if (shuffle) playerConnection.shuffleArtist(ready.topTracks, origin)
+            else (track ?: ready.topTracks.firstOrNull())?.let {
+                playerConnection.playArtist(it, ready.topTracks, origin)
+            }
+        }
+    }
 
     private companion object {
         const val MAX_VIDEOS = 10

@@ -12,7 +12,7 @@ object TrackNoise {
         "karaoke", "cover", "covers", "tribute", "tributo", "nightcore", "sped up", "speed up", "slowed",
         "8d audio", "8d", "soundscape", "soundscapes", "white noise", "rain sounds", "sleep music",
         "instrumental version", "originally performed", "made famous", "in the style of", "al estilo de",
-        "type beat", "ringtone", "tono de llamada",
+        "type beat", "ringtone", "tono de llamada", "medley", "popurrí", "mashup",
     )
 
     /** Legit but secondary: shown after the original. */

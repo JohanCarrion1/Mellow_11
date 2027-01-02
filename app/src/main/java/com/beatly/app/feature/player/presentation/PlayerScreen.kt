@@ -1,6 +1,7 @@
 package com.beatly.app.feature.player.presentation
 
 import android.animation.ValueAnimator
+import android.widget.Toast
 import com.beatly.app.core.designsystem.component.MellowDialog
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -53,6 +55,7 @@ import com.beatly.app.core.designsystem.*
 import com.beatly.app.core.designsystem.component.*
 import com.beatly.app.core.domain.model.DownloadType
 import com.beatly.app.core.domain.model.Track
+import com.beatly.app.core.domain.util.OfficialSongPage
 import com.beatly.app.core.player.PlayerUiState
 import com.beatly.app.core.player.RepeatMode
 import com.beatly.app.core.player.SleepTimerState
@@ -96,6 +99,7 @@ internal fun PlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     var showDownloadDialog by remember { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showLyrics by remember(state.mediaId) { mutableStateOf(false) }
@@ -124,6 +128,9 @@ internal fun PlayerScreen(
     val buffering = state.isBuffering && state.playWhenReady
     val pausable = state.isPlaying || buffering
     val playbackError = state.errorMessage
+    val officialPage = remember(state.currentTrack, playbackError) {
+        if (playbackError == null) null else state.currentTrack?.let { OfficialSongPage.forTrack(it) }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -166,7 +173,8 @@ internal fun PlayerScreen(
                 Spacer(Modifier.width(48.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        state.source?.let { "REPRODUCIENDO DESDE ${it.kind.uppercase()}" } ?: "REPRODUCIENDO",
+                        if (playbackError != null) "NO SE PUDO REPRODUCIR"
+                        else state.source?.let { "REPRODUCIENDO DESDE ${it.kind.uppercase()}" } ?: "REPRODUCIENDO",
                         style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(state.source?.name ?: state.currentTrack?.album ?: "Tu música", style = MaterialTheme.typography.titleSmall,
@@ -260,6 +268,17 @@ internal fun PlayerScreen(
                 if (playbackError != null) {
                     Text(playbackError, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    if (officialPage != null) {
+                        TextButton(onClick = {
+                            try {
+                                uriHandler.openUri(officialPage.url)
+                            } catch (_: IllegalArgumentException) {
+                                Toast.makeText(context, "No se pudo abrir ${officialPage.service}.", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Text(if (officialPage.service == "Deezer") "Abrir en Deezer" else "Buscar en YouTube Music", color = accent)
+                        }
+                    }
                 } else if (state.isRecovering) {
                     Text("Buscando otra fuente de audio…", color = OnSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))

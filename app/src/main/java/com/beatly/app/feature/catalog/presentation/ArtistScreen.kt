@@ -102,8 +102,8 @@ fun ArtistScreen(
                         following = following,
                         hasSongs = state.topTracks.isNotEmpty(),
                         onToggleFollow = { following = !following },
-                        onPlay = { viewModel.playAll(state.topTracks) },
-                        onShuffle = { viewModel.shuffleAll(state.topTracks) },
+                        onPlay = viewModel::playAll,
+                        onShuffle = viewModel::shuffleAll,
                     )
                 }
 
@@ -124,7 +124,7 @@ fun ArtistScreen(
                         // Tapping any song still queues the whole list.
                         TrackListItem(
                             track = track,
-                            onClick = { viewModel.play(track, state.topTracks) },
+                            onClick = { viewModel.play(track) },
                         )
                     }
                     if (state.topTracks.size > SONGS_PREVIEW) {
@@ -225,7 +225,7 @@ fun ArtistScreen(
                             items(state.videos, key = { it.id }) { video ->
                                 TrackCard(
                                     track = video,
-                                    onClick = { viewModel.play(video, state.videos) },
+                                    onClick = { viewModel.playVideo(video, state.videos) },
                                 )
                             }
                         }

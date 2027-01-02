@@ -11,12 +11,13 @@ import kotlin.random.Random
 class PlaybackShuffleOrderTest {
     @Test
     fun startsAtTheChosenSongAndVisitsEveryTrackExactlyOnce() {
-        for (start in 0 until 8) {
-            val order = PlaybackShuffleOrder.EMPTY.cloneAndSet(8, start)
+        val discography = 0 until 24
+        for (start in discography) {
+            val order = PlaybackShuffleOrder.EMPTY.cloneAndSet(discography.count(), start)
             val played = order.indices()
             assertEquals(start, played.first())
-            assertEquals((0 until 8).toSet(), played.toSet())
-            assertEquals(8, played.size)
+            assertEquals(discography.toSet(), played.toSet())
+            assertEquals(discography.count(), played.size)
             assertEquals(C.INDEX_UNSET, order.getNextIndex(played.last()))
             assertEquals(C.INDEX_UNSET, order.getPreviousIndex(start))
         }

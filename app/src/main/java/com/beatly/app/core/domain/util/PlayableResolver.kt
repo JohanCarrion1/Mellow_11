@@ -58,6 +58,7 @@ class PlayableResolver(
         excludedAudioUrls: Set<String>,
     ): Track? = coroutineScope {
         if (providers.isEmpty()) return@coroutineScope null
+        val requested = "${wanted.title} ${wanted.artist}"
         val results = Channel<Track?>(Channel.UNLIMITED)
         val jobs = providers.map { provider ->
             launch {
@@ -65,7 +66,8 @@ class PlayableResolver(
                     networkResult {
                         val candidate = provider() ?: return@networkResult null
                         val matches = identity == Identity.SAME_ID || (
-                            TrackMatcher.isMatch(wanted.title, candidate.title, wanted.artist, candidate.artist) &&
+                            !TrackNoise.isJunk(candidate, requested) &&
+                                TrackMatcher.isMatch(wanted.title, candidate.title, wanted.artist, candidate.artist) &&
                                 (
                                     TrackMatcher.acceptsDuration(
                                         wanted.durationSeconds, candidate.durationSeconds,

@@ -58,17 +58,32 @@ internal class DeezerCatalogRepositoryImpl(
 
     override suspend fun searchTracks(query: String, page: Int): List<Track> = coroutineScope {
         val text = query.trim()
-        // The free-text search buries exact titles and small songs; the "track:" search is precise.
+        // Keep free text for ambiguous titles and supplement it with catalogue fields on page one.
         val plain = async {
-            runCatching { api.search(text, TRACK_SEARCH_SIZE, trackOffset(page)).data }.getOrDefault(emptyList())
+            networkResult { api.search(text, TRACK_SEARCH_SIZE, trackOffset(page)).data }.orEmpty()
         }
-        val exact = async {
-            if (page > 1 || text.contains('"')) emptyList()
-            else runCatching { api.search("track:\"$text\"", PAGE_SIZE, null).data }.getOrDefault(emptyList())
+        val exact = if (page == 1 && text.isNotBlank()) {
+            exactTrackQueries(text).map { expression ->
+                async { networkResult { api.search(expression, PAGE_SIZE, null).data }.orEmpty() }
+            }
+        } else {
+            emptyList()
         }
         val byId = LinkedHashMap<Long, DeezerTrackDto>()
-        (exact.await() + plain.await()).forEach { row -> row.id?.let { byId.putIfAbsent(it, row) } }
+        (exact.awaitAll().flatten() + plain.await()).forEach { row -> row.id?.let { byId.putIfAbsent(it, row) } }
         byId.values.mapNotNull { it.toTrack() }
+    }
+
+    private fun exactTrackQueries(text: String): List<String> {
+        val parts = text.split(CREDIT_DASH, limit = 3)
+        val credit = CREDIT_CONNECTOR.matchEntire(text)
+        fun fields(title: String, artist: String): String =
+            "track:\"${title.replace("\"", "").trim()}\" artist:\"${artist.replace("\"", "").trim()}\""
+
+        if (parts.size == 2) return listOf(fields(parts[0], parts[1]), fields(parts[1], parts[0]))
+        val titleQuery = if ('"' in text) emptyList() else listOf("track:\"$text\"")
+        if (credit == null) return titleQuery
+        return listOf(fields(credit.groupValues[1], credit.groupValues[2])) + titleQuery
     }
 
     private fun trackOffset(page: Int): Int? = (((page.coerceAtLeast(1)) - 1) * TRACK_SEARCH_SIZE).takeIf { it > 0 }
@@ -306,6 +321,8 @@ internal class DeezerCatalogRepositoryImpl(
     }
 
     private companion object {
+        val CREDIT_DASH = Regex("\\s+[-–—]\\s+")
+        val CREDIT_CONNECTOR = Regex("^(.+)\\s+(?:de|por|by)\\s+(.+)$", RegexOption.IGNORE_CASE)
         const val PAGE_SIZE = 25
         const val TRACK_SEARCH_SIZE = 50
         const val TOP_TRACKS_LIMIT = 20

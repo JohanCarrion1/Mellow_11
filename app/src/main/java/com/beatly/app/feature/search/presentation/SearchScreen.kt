@@ -1,7 +1,6 @@
 package com.beatly.app.feature.search.presentation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -224,16 +223,18 @@ fun SearchScreen(
                         }
                         if (uiState.isLoadingMore) {
                             item {
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(Dimens.SpaceMd),
-                                    contentAlignment = Alignment.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(Dimens.SpaceSm),
                                 ) {
                                     CircularProgressIndicator(
                                         color = Primary,
                                         strokeWidth = Dimens.IconSm / 4,
                                     )
+                                    if (hero != null) Text("Cargando la discografía…", color = OnSurfaceVariant)
                                 }
                             }
                         }

@@ -12,11 +12,12 @@ object SearchRanker {
         val q = tokens(query)
         if (q.isEmpty() || tracks.isEmpty()) return tracks
         val significant = significantWords(q)
-        val queryKey = q.joinToString("")
-        return relevant(query, tracks) { "${TrackMatcher.canonicalTitle(it.title)} ${it.artist}" }
-            .map { it to score(it, q, significant, queryKey, query) }
-            .sortedByDescending { it.second }
-            .map { it.first }
+        return relevant(query, tracks) { "${it.title} ${it.artist}" }
+            .map { track ->
+                RankedSong(track, exactSongPriority(track, q, query), score(track, q, significant, query))
+            }
+            .sortedWith(compareByDescending<RankedSong> { it.exactPriority }.thenByDescending { it.score })
+            .map { it.track }
     }
 
     /** Require evidence for each typed word. Use spelling tolerance when no literal matches exist. */
@@ -74,17 +75,34 @@ object SearchRanker {
         }
     }
 
-    private fun score(track: Track, q: List<String>, significant: List<String>, queryKey: String, raw: String): Double {
+    private data class RankedSong(val track: Track, val exactPriority: Int, val score: Double)
+
+    private fun exactSongPriority(track: Track, query: List<String>, raw: String): Int {
+        if (TrackNoise.isJunk(track, raw) || TrackNoise.isSecondary(track, raw)) return 0
+        val title = tokens(TrackMatcher.canonicalTitle(track.title))
+        if (title.isEmpty()) return 0
+        val credits = listOf(track.artist, TrackMatcher.primaryArtist(track.artist))
+            .map { tokens(it.removeSuffix(" - Topic")) }
+        val hasExactCredit = credits.any { artist ->
+            artist.isNotEmpty() && (query == title + artist || query == artist + title ||
+                CREDIT_CONNECTORS.any { connector -> query == title + connector + artist })
+        }
+        return when {
+            hasExactCredit -> 2
+            title == query -> 1
+            else -> 0
+        }
+    }
+
+    private fun score(track: Track, q: List<String>, significant: List<String>, raw: String): Double {
         val canonical = TrackMatcher.canonicalTitle(track.title)
         val titleTokens = tokens(canonical)
-        val titleKey = titleTokens.joinToString("")
-        val artistKey = tokens(track.artist.removeSuffix(" - Topic")).joinToString("")
         var score = 4.0 * coverage(track, significant)
         when {
-            titleKey == queryKey -> score += 4.0
-            (artistKey + titleKey) == queryKey || (titleKey + artistKey) == queryKey -> score += 3.5
-            titleKey.startsWith(queryKey) -> score += 2.0
-            queryKey.contains(titleKey) && titleKey.length >= 4 -> score += 1.5 // "artista cancion"
+            titleTokens == q -> score += 4.0
+            titleTokens.take(q.size) == q -> score += 2.0
+            titleTokens.size < q.size && titleTokens.joinToString("").length >= 4 &&
+                (q.take(titleTokens.size) == titleTokens || q.takeLast(titleTokens.size) == titleTokens) -> score += 1.5
         }
         // Shorter, cleaner titles first: "Un Año" before "Un Año (Bachata Version)".
         val extra = titleTokens.count { it !in q }
@@ -156,5 +174,6 @@ object SearchRanker {
         "official", "oficial", "video", "videoclip", "audio", "lyrics", "lyric", "letra", "visualizer",
         "hd", "hq", "4k", "mv", "topic", "vevo", "ft", "feat", "featuring", "with", "con", "ingles", "espanol",
     )
-    private val STOP = setOf("de", "la", "el", "los", "las", "y", "en", "a", "the", "of", "and", "un", "una", "me", "mi", "tu", "te", "que")
+    private val STOP = setOf("de", "la", "el", "los", "las", "y", "en", "a", "the", "of", "and", "un", "una", "me", "mi", "tu", "te", "que", "por", "by")
+    private val CREDIT_CONNECTORS = listOf("de", "por", "by")
 }
