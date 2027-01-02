@@ -3,6 +3,7 @@ package com.beatly.app.core.di
 import com.beatly.app.core.player.PlayerConnection
 import com.beatly.app.core.player.PlaybackRecovery
 import com.beatly.app.core.player.SleepTimer
+import com.beatly.app.core.data.sync.CloudPlaybackLibrary
 import com.beatly.app.core.recommendation.DataStoreTasteStore
 import com.beatly.app.core.recommendation.RecommendationEngine
 import com.beatly.app.core.recommendation.TasteStore
@@ -14,15 +15,16 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val playerModule = module {
+    single { CloudPlaybackLibrary(com.beatly.app.BuildConfig.SUPABASE_URL, get(), get()) }
     single {
         com.beatly.app.core.player.AudioCache(androidContext(), get(),
-            get<com.beatly.app.core.data.local.BeatlyDatabase>().playbackSourceDao())
+            get<com.beatly.app.core.data.local.BeatlyDatabase>().playbackSourceDao(), get())
     }
     single { com.beatly.app.core.player.TrackRegistry() }
     single<TasteStore> { DataStoreTasteStore(get()) }
     single { RecommendationEngine(get(), get(), songRadio = get<com.beatly.app.core.data.source.NewPipeSource>()) }
     single { PlaybackRecovery() }
-    single { PlayerConnection(androidContext(), get(), get(), get()) }
+    single { PlayerConnection(androidContext(), get(), get(), get(), get()) }
     single { SleepTimer() }
     viewModel { PlayerViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { PlayerInfoViewModel(get(), get(), get(), get()) }

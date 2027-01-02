@@ -46,7 +46,7 @@ class SettingsViewModel(
 
     fun clearHistory(search: Boolean) {
         viewModelScope.launch {
-            if (search) userPreferences.clearSearchHistory() else userPreferences.clearListeningHistory()
+            if (search) userPreferences.clearSearchHistory() else player.clearListeningHistory()
         }
     }
 

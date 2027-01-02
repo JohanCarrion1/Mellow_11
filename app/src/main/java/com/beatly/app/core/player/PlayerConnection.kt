@@ -2,7 +2,6 @@ package com.beatly.app.core.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -15,6 +14,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.beatly.app.core.data.preferences.RecentTrack
 import com.beatly.app.core.data.preferences.UserPreferences
+import com.beatly.app.core.data.sync.CloudAudioUnavailable
+import com.beatly.app.core.data.sync.CloudPlaybackLibrary
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.util.ArtistFilter
 import kotlinx.coroutines.CancellationException
@@ -35,11 +36,12 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-class PlayerConnection(
+class PlayerConnection internal constructor(
     private val context: Context,
     private val userPreferences: UserPreferences,
     private val registry: TrackRegistry,
     private val recovery: PlaybackRecovery,
+    private val cloudPlayback: CloudPlaybackLibrary,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -93,7 +95,11 @@ class PlayerConnection(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            Log.e(TAG, "Error de reproducción: ${error.errorCodeName} - ${error.message}", error)
+            if (generateSequence<Throwable>(error) { it.cause }.any { it is CloudAudioUnavailable }) {
+                Log.w(TAG, "Error en la reproducción de la biblioteca en la nube")
+            } else {
+                Log.e(TAG, "Error de reproducción: ${error.errorCodeName} - ${error.message}", error)
+            }
         }
     }
 
@@ -340,26 +346,33 @@ class PlayerConnection(
         }
     }
 
-    fun playLocalFile(trackId: String, uri: Uri): Boolean {
-        val mediaController = controller ?: return false
-        val current = mediaController.currentMediaItem ?: return false
-        val track = registry[trackId] ?: return false
-        if (current.mediaId != trackId || uri.scheme != "content") return false
-
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-            // The picker may only grant read access for this session.
-        }
-        registerTracks(listOf(track.copy(localUri = uri.toString())))
+    suspend fun uploadCloudAudio(trackId: String, uri: Uri) {
+        val owner = cloudPlayback.signedInUser() ?: throw java.io.IOException("Inicia sesión para usar tu biblioteca en la nube")
+        cloudPlayback.upload(owner, trackId, context.contentResolver, uri)
+        val mediaController = controller ?: return
+        val current = mediaController.currentMediaItem ?: return
+        val track = registry[trackId] ?: return
+        if (current.mediaId != trackId || cloudPlayback.signedInUser() != owner) return
+        val cloudTrack = track.copy(localUri = null)
         val index = mediaController.currentMediaItemIndex
-        val localItem = current.buildUpon().setUri(uri).build()
+        registerTracks(listOf(cloudTrack))
         recovery.state.value = null
-        mediaController.replaceMediaItem(index, localItem)
+        mediaController.stop()
+        mediaController.replaceMediaItem(index, cloudTrack.toMediaItem(artistQueue = current.isFromArtistQueue))
         mediaController.seekTo(index, 0L)
         mediaController.prepare()
         mediaController.play()
-        return true
+    }
+
+    suspend fun clearListeningHistory() {
+        userPreferences.clearListeningHistory()
+        try {
+            cloudPlayback.clearHistory()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(context, "No se pudo borrar el historial de la nube. Inténtalo de nuevo.", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun next() {

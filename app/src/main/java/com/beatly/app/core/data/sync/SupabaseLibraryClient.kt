@@ -141,12 +141,14 @@ class SupabaseLibraryClient(
     }
 
     /** Pide el token, envía y, si Supabase dice que caducó, renueva una vez y reintenta. */
-    private suspend fun send(userId: String, build: () -> Request.Builder): String = withContext(Dispatchers.IO) {
+    internal suspend fun send(userId: String, timeoutMs: Long? = null, build: () -> Request.Builder): String = withContext(Dispatchers.IO) {
         var token = auth.accessToken(expectedUserId = userId) ?: throw SyncException("Inicia sesión con Google para sincronizar")
         var retried = false
         while (true) {
             val request = build().header("Authorization", "Bearer $token").header("apikey", apiKey).build()
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            timeoutMs?.let { call.timeout().timeout(it, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            call.execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 when {
                     response.isSuccessful -> return@withContext text

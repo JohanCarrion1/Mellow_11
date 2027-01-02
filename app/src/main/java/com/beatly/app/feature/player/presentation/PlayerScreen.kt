@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.beatly.app.core.designsystem.component.MellowDialog
@@ -78,7 +80,7 @@ internal fun PlayerScreen(
     onSleepAtEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onPlayPause: () -> Unit = {},
-    onPlayLocalFile: (String, Uri) -> Boolean,
+    onUploadCloudAudio: suspend (String, Uri) -> Unit,
     onNext: () -> Unit = {},
     onPrevious: () -> Unit = {},
     onShuffleToggle: () -> Unit = {},
@@ -103,11 +105,36 @@ internal fun PlayerScreen(
 ) {
     val context = LocalContext.current
     var fileTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var uploading by remember { mutableStateOf(false) }
+    val uploadScope = rememberCoroutineScope()
     val selectAudioFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val trackId = fileTrackId
         fileTrackId = null
-        if (uri != null && (trackId == null || !onPlayLocalFile(trackId, uri))) {
-            Toast.makeText(context, "No se pudo reproducir el archivo para esta canción.", Toast.LENGTH_SHORT).show()
+        if (uri != null && trackId != null && !uploading) {
+            uploading = true
+            uploadScope.launch {
+                try {
+                    onUploadCloudAudio(trackId, uri)
+                    Toast.makeText(context, "Audio guardado en tu biblioteca en la nube.", Toast.LENGTH_SHORT).show()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val message = if (error.message?.startsWith("Inicia sesión") == true) error.message
+                    else "No se pudo guardar el archivo en la nube. Revisa el tamaño y la conexión."
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                } finally {
+                    uploading = false
+                }
+            }
+        }
+    }
+    val chooseCloudAudio: () -> Unit = {
+        fileTrackId = state.currentTrack?.id
+        try {
+            selectAudioFile.launch(arrayOf("audio/*"))
+        } catch (_: ActivityNotFoundException) {
+            fileTrackId = null
+            Toast.makeText(context, "El selector de archivos no está disponible.", Toast.LENGTH_SHORT).show()
         }
     }
     val currentInfo = info.takeIf { it.trackId == state.mediaId } ?: PlayerInfo()
@@ -276,17 +303,9 @@ internal fun PlayerScreen(
                 if (playbackError != null) {
                     Text(playbackError, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                    state.currentTrack?.let { track ->
-                        TextButton(onClick = {
-                            fileTrackId = track.id
-                            try {
-                                selectAudioFile.launch(arrayOf("audio/*"))
-                            } catch (_: ActivityNotFoundException) {
-                                fileTrackId = null
-                                Toast.makeText(context, "El selector de archivos no está disponible.", Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Text("Elegir archivo de audio", color = accent)
+                    if (state.currentTrack != null) {
+                        TextButton(onClick = chooseCloudAudio, enabled = !uploading) {
+                            Text(if (uploading) "Guardando audio…" else "Guardar archivo en mi nube", color = accent)
                         }
                     }
                 } else if (state.isRecovering) {
@@ -375,6 +394,7 @@ internal fun PlayerScreen(
             PlayerInfoSection(
                 state = state,
                 info = currentInfo,
+                onSaveCloudAudio = chooseCloudAudio.takeIf { playbackError == null && !uploading },
                 lyricPreview = preview,
                 onOpenLyrics = { showLyrics = true },
                 onOpenQueue = onQueueClick,

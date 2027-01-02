@@ -30,6 +30,9 @@ import androidx.media3.session.SessionResult
 import com.beatly.app.MainActivity
 import com.beatly.app.core.common.NetworkConstants
 import com.beatly.app.core.data.preferences.UserPreferences
+import com.beatly.app.core.data.preferences.PersonalOption
+import com.beatly.app.core.data.sync.CloudAudioUnavailable
+import com.beatly.app.core.data.sync.CloudPlaybackLibrary
 import com.beatly.app.core.domain.repository.LikeRepository
 import com.beatly.app.core.domain.repository.MusicRepository
 import com.beatly.app.core.recommendation.RecommendationEngine
@@ -44,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -58,6 +62,7 @@ class PlaybackService : MediaSessionService() {
     private val musicRepository: MusicRepository by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioCache: AudioCache by inject()
+    private val cloudPlayback: CloudPlaybackLibrary by inject()
     private val recovery: PlaybackRecovery by inject()
     private val downloads: DownloadManager by inject()
     private val trackCovers: TrackCovers by inject()
@@ -90,7 +95,7 @@ class PlaybackService : MediaSessionService() {
         val loadErrors = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
                 if (generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }.any {
-                    it is NoAudioException || (
+                    it is NoAudioException || it is CloudAudioUnavailable || (
                         it is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException &&
                             it.responseCode in setOf(401, 403, 404, 410, 416)
                         )
@@ -179,6 +184,10 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 val item = player.currentMediaItem ?: return
+                if (generateSequence<Throwable>(error) { it.cause }.any { it is CloudAudioUnavailable }) {
+                    finishFailedPlayback(player, "El audio de tu biblioteca en la nube no está disponible. Puedes volver a guardarlo.")
+                    return
+                }
                 if (item.localConfiguration?.uri?.scheme == "content") {
                     finishFailedPlayback(player, "No se pudo leer este archivo. Elige otro archivo de audio.")
                     return
@@ -273,7 +282,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun confirmSourceAfterPlayback(player: Player) {
         val item = player.currentMediaItem ?: return
-        if (item.localConfiguration?.uri?.scheme == "content") return
+        if (item.localConfiguration?.uri?.scheme == "content" || audioCache.isCloudTrack(item.mediaId)) return
         val trackId = item.mediaId
         val start = player.currentPosition
         sourceConfirmationJob?.cancel()
@@ -294,6 +303,7 @@ class PlaybackService : MediaSessionService() {
     private fun cacheCurrentTrack(player: Player) {
         if (player.currentMediaItem?.localConfiguration?.uri?.scheme == "content") return
         val track = currentTrack(player) ?: return
+        if (audioCache.isCloudTrack(track.id)) return
         if (cacheJob?.isActive == true) return
         cacheJob = scope.launch {
             val network = getSystemService(android.net.ConnectivityManager::class.java)
@@ -354,8 +364,26 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun observeListening(player: Player) {
+        var cloudRecordedFor: String? = null
         fun sample(transitioned: Boolean = false) {
-            val heard = listening.update(currentTrack(player), player.isPlaying, SystemClock.elapsedRealtime(), transitioned)
+            val current = currentTrack(player)
+            if (transitioned) cloudRecordedFor = null
+            if (player.isPlaying && current != null && cloudRecordedFor != current.id) {
+                cloudPlayback.signedInUser()?.let { owner ->
+                    cloudRecordedFor = current.id
+                    scope.launch {
+                        if (PersonalOption.PAUSE_LISTENS in preferences.personalOptions.first()) return@launch
+                        try {
+                            cloudPlayback.recordStarted(owner, current)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            android.util.Log.w("BeatlyPlayer", "No se pudo registrar la reproducción en la nube", error)
+                        }
+                    }
+                }
+            }
+            val heard = listening.update(current, player.isPlaying, SystemClock.elapsedRealtime(), transitioned)
                 ?: return
             val playedAt = System.currentTimeMillis()
             scope.launch { preferences.recordListen(RecentTrack.from(heard), playedAt) }

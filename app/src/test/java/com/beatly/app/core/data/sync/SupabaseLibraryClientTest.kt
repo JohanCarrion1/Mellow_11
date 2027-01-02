@@ -5,6 +5,8 @@ import com.beatly.app.core.data.auth.SessionTokens
 import com.beatly.app.core.data.auth.SupabaseAuth
 import com.beatly.app.core.data.auth.VerifierStore
 import com.beatly.app.core.domain.session.SessionManager
+import com.beatly.app.core.domain.model.Track
+import com.beatly.app.core.domain.model.TrackSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -16,10 +18,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SupabaseLibraryClientTest {
@@ -62,7 +67,58 @@ class SupabaseLibraryClientTest {
         assertTrue(result.exceptionOrNull() is SyncException)
     }
 
-    private fun testClient(block: suspend (MockWebServer, SupabaseLibraryClient) -> Unit) = runBlocking {
+    @Test fun storesPlaybackMetadataWithoutSavingTheOriginalStreamUrl() = testCloud { server, cloud ->
+        server.enqueue(MockResponse().setResponseCode(201))
+        cloud.recordStarted("owner", Track("deezer:7", "Canción", "Artista", "https://example.invalid/stream", TrackSource.DEEZER))
+
+        val saved = server.takeRequest()
+        assertEquals("/rest/v1/mellow_played_tracks", saved.requestUrl?.encodedPath)
+        assertEquals("user_id,track_id", saved.requestUrl?.queryParameter("on_conflict"))
+        val payload = Json.parseToJsonElement(saved.body.readUtf8()).jsonObject
+        assertEquals("deezer:7", payload.getValue("track_id").jsonPrimitive.content)
+        assertTrue("audioUrl" !in payload && "object_path" !in payload)
+    }
+
+    @Test fun savesOnlyAnOwnedStoragePathAndRenewsTheStreamingLink() = testCloud { server, cloud ->
+        server.enqueue(MockResponse().setResponseCode(200))
+        server.enqueue(MockResponse().setResponseCode(201))
+        cloud.saveUpload("owner", "recording", "fixture".toRequestBody("audio/wav".toMediaType()))
+        val uploaded = server.takeRequest()
+        val objectId = uploaded.requestUrl!!.pathSegments.last()
+        assertEquals("/storage/v1/object/mellow-audio/owner/$objectId", uploaded.requestUrl?.encodedPath)
+        val link = server.takeRequest()
+        assertEquals("/rest/v1/mellow_audio_library", link.requestUrl?.encodedPath)
+        assertEquals("owner/$objectId", Json.parseToJsonElement(link.body.readUtf8()).jsonObject.getValue("object_path").jsonPrimitive.content)
+
+        val path = "/object/sign/mellow-audio/owner/$objectId"
+        for (token in listOf("first", "renewed")) {
+            server.enqueue(MockResponse().setBody("""[{"object_path":"owner/$objectId"}]"""))
+            server.enqueue(MockResponse().setBody("""{"signedURL":"$path?token=$token"}"""))
+            val expected = server.url("/storage/v1$path?token=$token").toString()
+            assertEquals(expected, cloud.playbackUrl("owner", "recording"))
+            assertEquals(expected, cloud.playbackUrl("owner", "recording"))
+            assertEquals("eq.recording", server.takeRequest().requestUrl?.queryParameter("track_id"))
+            assertEquals("/storage/v1$path", server.takeRequest().requestUrl?.encodedPath)
+            cloud.forgetLink("owner", "recording")
+        }
+    }
+
+    @Test fun anUnboundRecordDoesNotGetASignedLink() = testCloud { server, cloud ->
+        server.enqueue(MockResponse().setBody("[]"))
+        assertNull(cloud.playbackUrl("owner", "missing"))
+        assertNull(cloud.playbackUrl("owner", "missing"))
+        assertEquals(1, server.requestCount)
+    }
+
+    private fun testClient(block: suspend (MockWebServer, SupabaseLibraryClient) -> Unit) = testWithAuth { server, client, _ ->
+        block(server, client)
+    }
+
+    private fun testCloud(block: suspend (MockWebServer, CloudPlaybackLibrary) -> Unit) = testWithAuth { server, client, auth ->
+        block(server, CloudPlaybackLibrary(server.url("/").toString(), auth, client))
+    }
+
+    private fun testWithAuth(block: suspend (MockWebServer, SupabaseLibraryClient, SupabaseAuth) -> Unit) = runBlocking {
         MockWebServer().use { server ->
             val scope = CoroutineScope(Dispatchers.Unconfined)
             try {
@@ -70,7 +126,7 @@ class SupabaseLibraryClientTest {
                 val http = OkHttpClient()
                 val tokens = MemoryTokenStore().apply { save(Json.encodeToString(SessionTokens("access", "refresh", Long.MAX_VALUE, "owner"))) }
                 val auth = SupabaseAuth(http, url, "public", Session(), Verifier(), scope, tokens)
-                block(server, SupabaseLibraryClient(http, url, "public", auth))
+                block(server, SupabaseLibraryClient(http, url, "public", auth), auth)
             } finally {
                 scope.cancel()
             }

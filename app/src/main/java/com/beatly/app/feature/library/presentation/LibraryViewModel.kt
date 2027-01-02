@@ -121,7 +121,7 @@ class LibraryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     fun clearListeningHistory() {
-        viewModelScope.launch { userPreferences.clearListeningHistory() }
+        viewModelScope.launch { playerConnection.clearListeningHistory() }
     }
 
     fun play(collection: List<Track>, track: Track) {

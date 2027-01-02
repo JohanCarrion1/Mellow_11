@@ -44,6 +44,7 @@ fun PlayerInfoSection(
     onOpenAlbum: (String) -> Unit,
     onShowSimilar: () -> Unit,
     onPlayMore: (Track, List<Track>, String) -> Unit,
+    onSaveCloudAudio: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (lyricPreview.isNotEmpty()) {
@@ -110,6 +111,11 @@ fun PlayerInfoSection(
                 (info.album?.title ?: track.album)?.let { CreditRow("Álbum", it) }
                 info.album?.releaseDate?.takeIf { it.isNotBlank() }?.let { CreditRow("Lanzamiento", it) }
                 track.durationSeconds?.let { CreditRow("Duración", com.beatly.app.core.common.formatDuration(it)) }
+                if (onSaveCloudAudio != null) {
+                    TextButton(onClick = onSaveCloudAudio, contentPadding = PaddingValues(0.dp)) {
+                        Text("Guardar archivo en mi nube", color = Secondary)
+                    }
+                }
                 val albumId = track.albumId
                 if (albumId != null) {
                     TextButton(onClick = { onOpenAlbum(albumId) }, contentPadding = PaddingValues(0.dp)) {

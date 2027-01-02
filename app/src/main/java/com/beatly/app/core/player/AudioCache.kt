@@ -16,6 +16,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import com.beatly.app.core.common.NetworkConstants
 import com.beatly.app.core.data.local.dao.PlaybackSourceDao
 import com.beatly.app.core.data.local.entity.PlaybackSourceEntity
+import com.beatly.app.core.data.sync.CloudPlaybackLibrary
 import com.beatly.app.core.domain.model.PlaybackSourceRef
 import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.repository.MusicRepository
@@ -34,10 +35,11 @@ class NoAudioException(message: String) : IOException(message)
 
 /** One process-wide cache. Stable song keys survive signed URL expiry and app restarts. */
 @androidx.annotation.OptIn(UnstableApi::class)
-class AudioCache(
+class AudioCache internal constructor(
     context: Context,
     private val repository: MusicRepository,
     private val playbackSources: PlaybackSourceDao? = null,
+    private val cloudLibrary: CloudPlaybackLibrary? = null,
 ) {
     private val requests = ConcurrentHashMap<String, Track>()
     private val manualTransfers = ConcurrentHashMap.newKeySet<String>()
@@ -46,6 +48,7 @@ class AudioCache(
     private val downloadUrls = ConcurrentHashMap<String, String>()
     private val downloadOverrides = ConcurrentHashMap<String, Track>()
     private val sourceCandidates = ConcurrentHashMap<String, PlaybackSourceRef>()
+    private val cloudTracks = ConcurrentHashMap.newKeySet<String>()
     val resolvedUrls = ConcurrentHashMap<String, String>()
     val resolvedArtworkUrls = ConcurrentHashMap<String, String>()
     private val cache = SimpleCache(
@@ -95,7 +98,14 @@ class AudioCache(
     fun clearPlaybackOverrides() { playbackOverrides.clear() }
     // Cache is outside resolution: cached bytes never need a network lookup.
     // Playback never waits for the background copy: while that holds a piece, stream from network.
-    val factory: CacheDataSource.Factory = cacheFactory(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    private val normalPlaybackFactory = cacheFactory(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    val factory: DataSource.Factory = if (cloudLibrary == null) normalPlaybackFactory else DataSource.Factory {
+        CloudPlaybackDataSource(normalPlaybackFactory.createDataSource(), http.createDataSource(), cloudLibrary) { id, cloud ->
+            if (cloud) cloudTracks.add(id) else cloudTracks.remove(id)
+        }
+    }
+
+    fun isCloudTrack(trackId: String): Boolean = trackId in cloudTracks
 
     private val prefetchFactory = cacheFactory(
         CacheDataSource.FLAG_BLOCK_ON_CACHE or CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,

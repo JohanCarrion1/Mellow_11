@@ -53,7 +53,7 @@ class PlayerViewModel(
 
     fun playPause() = playerConnection.playPause()
 
-    fun playLocalFile(trackId: String, uri: Uri) = playerConnection.playLocalFile(trackId, uri)
+    suspend fun uploadCloudAudio(trackId: String, uri: Uri) = playerConnection.uploadCloudAudio(trackId, uri)
 
     fun next() = playerConnection.next()
 
