@@ -4,12 +4,11 @@ import com.beatly.app.core.domain.model.Track
 import com.beatly.app.core.domain.util.TrackMatcher
 
 internal fun Track.queueRecordingKey(): String {
-    val clean = TrackMatcher.canonicalTitle(title)
-    val parts = clean.split(" - ", " – ", " — ", limit = 2)
+    val parts = title.split(" - ", " – ", " — ", limit = 2)
     val song = if (parts.size == 2 && TrackMatcher.normalize(parts[0]) == TrackMatcher.normalize(artist)) {
         parts[1]
     } else {
-        clean
+        title
     }
     return TrackMatcher.dedupeKey(song, artist).takeUnless { it == "|" } ?: id
 }

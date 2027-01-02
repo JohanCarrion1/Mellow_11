@@ -93,6 +93,8 @@ class SearchViewModel(
                     error = null,
                     page = 1,
                     endReached = false,
+                    hasMoreCatalog = false,
+                    hasMoreSources = false,
                 )
             }
             return
@@ -104,6 +106,7 @@ class SearchViewModel(
                 isLoading = true, isLoadingMore = false, tracks = emptyList(), artists = emptyList(),
                 albums = emptyList(), playlists = emptyList(), heroArtist = null,
                 heroSongs = emptyList(), error = null, page = 1, endReached = false,
+                hasMoreCatalog = false, hasMoreSources = false,
             )
         }
         searchJob = viewModelScope.launch {
@@ -134,8 +137,10 @@ class SearchViewModel(
 
     fun loadMore() {
         val state = _uiState.value
-        if (state.query.isBlank() || state.isLoading || state.isLoadingMore || state.endReached) return
-        moreJob = viewModelScope.launch { runNextPage(state.query, state.page + 1) }
+        if (state.query.isBlank() || state.isLoading || state.isLoadingMore || state.endReached ||
+            (!state.hasMoreCatalog && !state.hasMoreSources)
+        ) return
+        moreJob = viewModelScope.launch { runNextPage(state) }
     }
 
     fun play(track: Track) {
@@ -240,7 +245,9 @@ class SearchViewModel(
                             albums = SearchRanker.relevant(query, foundAlbums) { "${it.title} ${it.artistName.orEmpty()}" },
                             playlists = SearchRanker.relevant(query, foundPlaylists, CatalogPlaylist::title),
                             page = 1,
-                            endReached = onlyArtist || results.isEmpty(),
+                            endReached = onlyArtist || (catalogTracks.isEmpty() && results.isEmpty()),
+                            hasMoreCatalog = !onlyArtist && catalogTracks.isNotEmpty(),
+                            hasMoreSources = !onlyArtist && results.isNotEmpty(),
                         )
                     }
                 }
@@ -299,19 +306,24 @@ class SearchViewModel(
         }
     }
 
-    private suspend fun runNextPage(query: String, page: Int) {
+    private suspend fun runNextPage(previous: SearchUiState) = supervisorScope {
+        val query = previous.query
+        val page = previous.page + 1
         _uiState.update { it.copy(isLoadingMore = true) }
-        val results = networkResult { musicRepository.search(query, page) }.orEmpty()
+        val catalog = async {
+            if (previous.hasMoreCatalog) networkResult { catalogRepository.searchTracks(query, page) }.orEmpty()
+            else emptyList()
+        }
+        val sources = async {
+            if (previous.hasMoreSources) networkResult { musicRepository.search(query, page) }.orEmpty()
+            else emptyList()
+        }
+        val catalogResults = catalog.await()
+        val sourceResults = sources.await()
         _uiState.update { state ->
             if (state.query != query) return@update state
-            val oldIds = state.tracks.mapTo(HashSet()) { it.id }
-            val merged = rankSongs(query, state.tracks + results)
-            state.copy(
-                isLoadingMore = false,
-                tracks = merged,
-                page = page,
-                endReached = merged.none { it.id !in oldIds },
-            )
+            val merged = rankSongs(query, state.tracks + catalogResults + sourceResults)
+            state.nextPage(merged, catalogResults, sourceResults)
         }
     }
 

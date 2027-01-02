@@ -39,12 +39,18 @@ object TrackMatcher {
             artistScore(wantedTitle, wantedArtist, candidateTitle, candidateArtist) * 0.4
     }
 
-    fun dedupeKey(title: String, artist: String): String =
-        normalize(canonicalTitle(title)) + "|" + normalize(artist)
+    fun dedupeKey(title: String, artist: String): String {
+        val canonical = canonicalTitle(title)
+        val clean = normalize(canonical)
+        val suffixVersions = if (canonical == title.trim()) emptySet() else versions(title) - versions(canonical)
+        val titleKey = if (suffixVersions.isEmpty()) clean else "$clean ${suffixVersions.sorted().joinToString(" ")}".trim()
+        return "$titleKey|${normalize(artist)}"
+    }
 
     /**
      * The name of the song without the decoration each provider adds: "(feat. X)", "- Remastered
-     * 2011", "(From the film...)", "| Album name". Version markers (remix, live, cover...) stay.
+     * 2011", "(From the film...)", "| Album name". A pipe-delimited version belongs to the
+     * recording identity, even though it is omitted here.
      */
     fun canonicalTitle(title: String): String {
         var text = title.substringBefore(" | ").substringBefore(" || ")

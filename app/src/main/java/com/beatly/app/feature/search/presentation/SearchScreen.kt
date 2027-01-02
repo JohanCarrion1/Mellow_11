@@ -83,13 +83,13 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(listState, uiState.tracks.size, filter) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+    val tailKeys = uiState.visibleTracks.takeLast(3).mapTo(HashSet()) { it.id }
+    LaunchedEffect(listState, tailKeys, uiState.isLoading, uiState.isLoadingMore, uiState.endReached, filter) {
+        if (filter != null && filter != FILTER_SONGS) return@LaunchedEffect
+        if (uiState.isLoading || uiState.isLoadingMore || uiState.endReached || tailKeys.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key in tailKeys } }
             .distinctUntilChanged()
-            .collect { lastVisible ->
-                val showsSongs = filter == null || filter == FILTER_SONGS
-                if (showsSongs && lastVisible >= uiState.tracks.size - 3) viewModel.loadMore()
-            }
+            .collect { atEnd -> if (atEnd) viewModel.loadMore() }
     }
 
     Column(

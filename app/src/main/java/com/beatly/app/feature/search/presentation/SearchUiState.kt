@@ -20,7 +20,26 @@ data class SearchUiState(
     val error: String? = null,
     val page: Int = 1,
     val endReached: Boolean = false,
+    val hasMoreCatalog: Boolean = false,
+    val hasMoreSources: Boolean = false,
 ) {
+    internal fun nextPage(
+        merged: List<Track>,
+        catalogResults: List<Track>,
+        sourceResults: List<Track>,
+    ): SearchUiState {
+        val oldIds = tracks.mapTo(HashSet()) { it.id }
+        fun hasNewRows(results: List<Track>) = results.any { it.id !in oldIds }
+        return copy(
+            isLoadingMore = false,
+            tracks = merged,
+            page = page + 1,
+            hasMoreCatalog = hasNewRows(catalogResults),
+            hasMoreSources = hasNewRows(sourceResults),
+            endReached = !hasNewRows(merged),
+        )
+    }
+
     val visibleTracks: List<Track>
         get() = if (selectedSources.isEmpty()) {
             tracks

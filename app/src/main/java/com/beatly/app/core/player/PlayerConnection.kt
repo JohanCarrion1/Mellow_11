@@ -48,7 +48,7 @@ class PlayerConnection(
     private var positionJob: Job? = null
     private var sessionRestoreJob: Job? = null
     private var connecting = false
-    private var pendingAction: PendingAction? = null
+    private val pendingActions = ArrayDeque<PendingAction>()
     private var savedQueue: PersistedQueue? = null
     private var autoplay = true
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -100,13 +100,21 @@ class PlayerConnection(
         connecting = true
 
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = MediaController.Builder(context, token)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(mediaController: MediaController) {
+                    if (controller !== mediaController) return
+                    release()
+                    _state.value = PlayerUiState(autoplayEnabled = autoplay)
+                }
+            })
+            .buildAsync()
 
         future.addListener(
             {
                 try {
                     val mediaController = future.get()
-                    if (controller != null) {
+                    if (!mediaController.isConnected || controller != null) {
                         mediaController.release()
                         connecting = false
                         return@addListener
@@ -125,9 +133,9 @@ class PlayerConnection(
                         } finally {
                             if (controller === mediaController) {
                                 connecting = false
-                                val pending = pendingAction
-                                pendingAction = null
-                                pending?.run?.invoke(mediaController)
+                                while (controller === mediaController && pendingActions.isNotEmpty()) {
+                                    pendingActions.removeFirst().run(mediaController)
+                                }
                             }
                         }
                     }
@@ -152,7 +160,8 @@ class PlayerConnection(
             action(mediaController)
             return
         }
-        pendingAction = PendingAction(replacesQueue, action)
+        if (replacesQueue) pendingActions.clear()
+        pendingActions.addLast(PendingAction(replacesQueue, action))
         connect()
     }
 
@@ -523,9 +532,9 @@ class PlayerConnection(
     }
 
     private suspend fun restorePersistedQueue(mediaController: MediaController) {
-        if (mediaController.mediaItemCount > 0 || pendingAction?.replacesQueue == true) return
+        if (mediaController.mediaItemCount > 0 || pendingActions.firstOrNull()?.replacesQueue == true) return
         val raw = userPreferences.lastQueue.first()
-        if (raw.isNullOrBlank() || pendingAction?.replacesQueue == true) return
+        if (raw.isNullOrBlank() || pendingActions.firstOrNull()?.replacesQueue == true) return
         val persisted = runCatching { json.decodeFromString(PersistedQueue.serializer(), raw) }.getOrNull() ?: return
         if (persisted.items.isEmpty() || mediaController.mediaItemCount > 0) return
 
@@ -534,17 +543,13 @@ class PlayerConnection(
                 row.id, row.title, row.artist, row.uri, row.artwork,
             )
         }
-        val selected = restored[persisted.index.coerceIn(restored.indices)]
-        val queue = restored.distinctForQueue(selected)
-        val indexes = queue.mapIndexed { index, track -> track.id to index }.toMap()
-        val startIndex = indexes.getValue(selected.id)
-        val artistQueueIds = persisted.items.filter { it.artistQueue }.mapTo(HashSet()) { it.id }
-        val items = queue.map { it.toMediaItem(artistQueue = it.id in artistQueueIds) }.toMutableList()
+        // Restore positions rather than track IDs: a listener can queue the same song twice.
+        val startIndex = persisted.index.coerceIn(restored.indices)
+        val items = restored.mapIndexed { index, track ->
+            track.toMediaItem(artistQueue = persisted.items[index].artistQueue)
+        }.toMutableList()
         if (mediaController.shuffleModeEnabled) {
             val restoredOrder = persisted.shuffleOrder
-                ?.mapNotNull { restored.getOrNull(it)?.id?.let(indexes::get) }
-                ?.distinct()
-                ?.takeIf { it.size == items.size }
             if (restoredOrder != null) {
                 val first = items.first()
                 val metadata = first.mediaMetadata.buildUpon().setExtras(
@@ -557,7 +562,7 @@ class PlayerConnection(
             }
         }
         savedQueue = persisted
-        registerTracks(queue)
+        registerTracks(restored)
         mediaController.setMediaItems(items, startIndex, persisted.positionMs.coerceAtLeast(0L))
         mediaController.pause()
         mediaController.prepare()

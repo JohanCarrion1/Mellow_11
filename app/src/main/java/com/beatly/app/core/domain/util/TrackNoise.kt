@@ -16,7 +16,7 @@ object TrackNoise {
     )
 
     /** Legit but secondary: shown after the original. */
-    private val SECONDARY = listOf("remix", "live", "en vivo", "acoustic", "acustico", "version", "versión", "mix")
+    private val SECONDARY = listOf("remix", "live", "en vivo", "en directo", "acoustic", "acustico", "version", "versión", "mix")
 
     private fun words(value: String): String {
         val decomposed = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
